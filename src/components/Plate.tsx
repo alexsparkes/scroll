@@ -4,6 +4,7 @@ import { BookOpen, Bookmark, ChevronDown, ChevronUp, Heart, Network, Share, Spar
 import type { Article } from "../lib/wiki";
 import { initialOf, toneFor } from "../lib/tone";
 import { hash } from "../lib/hash";
+import { TopicIcon } from "./TopicIcon";
 
 /** A short, striking first sentence, used for the occasional pull-quote plate. */
 function pullQuote(extract: string): string | null {
@@ -32,6 +33,23 @@ interface PlateProps {
   onListen: () => void;
 }
 
+/** "Because you like" plain, then the topic itself as a small chip with its icon. */
+function WhyTopic({ topic }: { topic: string }) {
+  const { t } = useTranslation();
+  const mark = "\u0001";
+  const [before, after] = t("feed.why.topic", { topic: mark }).split(mark);
+  return (
+    <>
+      {before.trim() && <span className="plate-chip">{before.trim()}</span>}
+      <span className="topic-pill">
+        <TopicIcon topic={topic} size={14} aria-hidden="true" />
+        {t(`topics.${topic}`)}
+      </span>
+      {after?.trim() && <span className="plate-chip">{after.trim()}</span>}
+    </>
+  );
+}
+
 export const Plate = memo(function Plate({
   article,
   index,
@@ -52,11 +70,9 @@ export const Plate = memo(function Plate({
   onListen,
 }: PlateProps) {
   const { t } = useTranslation();
-  const [open, setOpen] = useState(false);
   const [imageFailed, setImageFailed] = useState(false);
   const hasImage = !!article.image && !imageFailed;
   const quote = !hasImage && hash(article.title) % 3 === 0 ? pullQuote(article.extract) : null;
-  const long = !quote && article.extract.length > 150;
 
   // Double-tap anywhere on the plate to save, like a double-tap to like.
   const [burst, setBurst] = useState<{ x: number; y: number; n: number } | null>(null);
@@ -120,9 +136,13 @@ export const Plate = memo(function Plate({
 
             <div className="plate-meta">
               {whyText && (whyKind === "topic" || whyKind === "day") ? (
-                <span className="plate-chip plate-why">
-                  <Sparkles size={14} aria-hidden="true" />
-                  <span>{whyText}</span>
+                <span className="plate-why-row">
+                  <Sparkles size={14} aria-hidden="true" className="plate-chip" />
+                  {whyKind === "topic" && article.topic ? (
+                    <WhyTopic topic={article.topic} />
+                  ) : (
+                    <span className="plate-chip">{whyText}</span>
+                  )}
                 </span>
               ) : (
                 <span />
@@ -176,22 +196,10 @@ export const Plate = memo(function Plate({
               {!quote && (
                 <p
                   className="plate-extract rise"
-                  data-open={open}
                   style={{ "--d": 2 } as React.CSSProperties}
                 >
                   {article.extract}
                 </p>
-              )}
-              {long && (
-                <button
-                  type="button"
-                  className="plate-more rise"
-                  style={{ "--d": 3 } as React.CSSProperties}
-                  aria-expanded={open}
-                  onClick={() => setOpen((v) => !v)}
-                >
-                  {open ? t("feed.less") : t("feed.more")}
-                </button>
               )}
             </div>
           </article>

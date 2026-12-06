@@ -1,6 +1,6 @@
 import { memo } from "react";
 import { useTranslation } from "react-i18next";
-import { BookOpen, Check, ChevronDown, X } from "lucide-react";
+import { BookOpen, Check, ChevronDown, CircleHelp, X } from "lucide-react";
 import type { Quiz } from "../lib/quiz";
 import type { Article } from "../lib/wiki";
 import { toneFor } from "../lib/tone";
@@ -32,14 +32,22 @@ export const QuizPlate = memo(function QuizPlate({ quiz, index, active, near, an
     >
       {near && (
         <article className="plate quiz" style={{ "--tone": toneFor(quiz.target.title) } as React.CSSProperties}>
+          <span className="plate-initial" aria-hidden="true">
+            ?
+          </span>
+          <div className="plate-scrim" aria-hidden="true" />
+          <div className="plate-meta">
+            <span className="plate-chip plate-why">
+              <CircleHelp size={14} aria-hidden="true" />
+              <span>{quiz.kind === "which" ? t("quiz.which") : t("quiz.blank")}</span>
+            </span>
+            <span />
+          </div>
           <div className="plate-body quiz-body">
-            <h2 className="quiz-q rise" style={{ "--d": 0 } as React.CSSProperties}>
-              {quiz.kind === "which" ? t("quiz.which") : t("quiz.blank")}
-            </h2>
-            <p className="quiz-prompt rise" style={{ "--d": 1 } as React.CSSProperties} lang={quiz.lang}>
+            <h2 className="quiz-prompt rise" style={{ "--d": 0 } as React.CSSProperties} lang={quiz.lang}>
               {quiz.kind === "which" ? `“${quiz.prompt}”` : quiz.prompt}
-            </p>
-            <ul className="quiz-options rise" style={{ "--d": 2 } as React.CSSProperties}>
+            </h2>
+            <ul className="quiz-options rise" style={{ "--d": 1 } as React.CSSProperties}>
               {quiz.options.map((o, i) => {
                 const state = !answered ? "idle" : i === quiz.correct ? "right" : i === answer ? "wrong" : "dim";
                 return (
@@ -52,9 +60,16 @@ export const QuizPlate = memo(function QuizPlate({ quiz, index, active, near, an
                       lang={quiz.lang}
                       onClick={() => onAnswer(i)}
                     >
+                      <span className="quiz-key" aria-hidden="true">
+                        {state === "right" ? (
+                          <Check size={16} strokeWidth={3} />
+                        ) : state === "wrong" ? (
+                          <X size={16} strokeWidth={3} />
+                        ) : (
+                          i + 1
+                        )}
+                      </span>
                       <span>{o}</span>
-                      {state === "right" && <Check size={20} strokeWidth={2.6} aria-hidden="true" />}
-                      {state === "wrong" && <X size={20} strokeWidth={2.6} aria-hidden="true" />}
                     </button>
                   </li>
                 );

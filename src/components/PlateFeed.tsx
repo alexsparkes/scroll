@@ -225,6 +225,15 @@ export function PlateFeed({
           e.preventDefault();
           step(-1);
           break;
+        case "1":
+        case "2":
+        case "3":
+        case "4":
+          if (active?.kind === "quiz" && !(active.key in answers)) {
+            const n = Number(e.key) - 1;
+            if (n < active.quiz.options.length) answer(active.key, n, active.quiz.correct);
+          }
+          break;
         case "s":
           if (activeArticle) save(activeArticle);
           break;
@@ -238,7 +247,7 @@ export function PlateFeed({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [readerOpen, activeArticle, step, save, read]);
+  }, [readerOpen, active, activeArticle, answers, answer, step, save, read]);
 
   if (entries.length === 0) {
     return (

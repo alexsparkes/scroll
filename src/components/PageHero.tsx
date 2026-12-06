@@ -48,7 +48,7 @@ export const PageHero = memo(function PageHero({ article, index, active, near, f
                 {article.description}
               </p>
             )}
-            <p className="plate-extract rise" data-open="false" style={{ "--d": 2 } as React.CSSProperties}>
+            <p className="plate-extract rise" style={{ "--d": 2 } as React.CSSProperties}>
               {article.extract}
             </p>
             <div className="hero-actions rise" style={{ "--d": 3 } as React.CSSProperties}>
