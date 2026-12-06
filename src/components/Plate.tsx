@@ -1,8 +1,15 @@
-import { memo, useState } from "react";
+import { memo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { BookOpen, Bookmark, ChevronDown, ChevronUp, Share, Sparkles } from "lucide-react";
+import { BookOpen, Bookmark, ChevronDown, ChevronUp, Heart, Network, Share, Sparkles, Volume2, VolumeX } from "lucide-react";
 import type { Article } from "../lib/wiki";
 import { initialOf, toneFor } from "../lib/tone";
+import { hash } from "../lib/hash";
+
+/** A short, striking first sentence, used for the occasional pull-quote plate. */
+function pullQuote(extract: string): string | null {
+  const first = extract.split(/(?<=[.!?。])\s*/)[0]?.trim() ?? "";
+  return first.length >= 50 && first.length <= 170 ? first : null;
+}
 
 interface PlateProps {
   article: Article;
@@ -12,12 +19,17 @@ interface PlateProps {
   saved: boolean;
   first: boolean;
   last: boolean;
-  whyKind?: "topic" | "link" | "random";
+  whyKind?: "topic" | "link" | "day" | "random";
   whyText?: string;
   onSave: (a: Article) => void;
   onShare: (a: Article) => void;
   onRead: (a: Article) => void;
   onStep: (delta: number) => void;
+  onDeeper: (a: Article) => void;
+  /** Read-aloud mode (hidden where the browser has no speech synthesis). */
+  canListen: boolean;
+  listening: boolean;
+  onListen: () => void;
 }
 
 export const Plate = memo(function Plate({
@@ -34,12 +46,42 @@ export const Plate = memo(function Plate({
   onShare,
   onRead,
   onStep,
+  onDeeper,
+  canListen,
+  listening,
+  onListen,
 }: PlateProps) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const [imageFailed, setImageFailed] = useState(false);
   const hasImage = !!article.image && !imageFailed;
-  const long = article.extract.length > 150;
+  const quote = !hasImage && hash(article.title) % 3 === 0 ? pullQuote(article.extract) : null;
+  const long = !quote && article.extract.length > 150;
+
+  // Double-tap anywhere on the plate to save, like a double-tap to like.
+  const [burst, setBurst] = useState<{ x: number; y: number; n: number } | null>(null);
+  const tap = useRef<{ x: number; y: number; t: number; moved: boolean } | null>(null);
+  const down = useRef<{ x: number; y: number } | null>(null);
+  const onPointerDown = (e: React.PointerEvent) => {
+    down.current = { x: e.clientX, y: e.clientY };
+  };
+  const onPointerUp = (e: React.PointerEvent<HTMLElement>) => {
+    const d = down.current;
+    down.current = null;
+    if (!d || (e.target as HTMLElement).closest("button, a, input")) return;
+    if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 10) return;
+    const prev = tap.current;
+    const now = performance.now();
+    if (prev && now - prev.t < 320 && Math.hypot(e.clientX - prev.x, e.clientY - prev.y) < 48) {
+      tap.current = null;
+      const rect = e.currentTarget.getBoundingClientRect();
+      setBurst({ x: e.clientX - rect.left, y: e.clientY - rect.top, n: now });
+      if (!saved) onSave(article);
+      navigator.vibrate?.(12);
+    } else {
+      tap.current = { x: e.clientX, y: e.clientY, t: now, moved: false };
+    }
+  };
 
   return (
     <section
@@ -51,7 +93,12 @@ export const Plate = memo(function Plate({
     >
       {near && (
         <>
-          <article className="plate" style={{ "--tone": toneFor(article.title) } as React.CSSProperties}>
+          <article
+            className="plate"
+            style={{ "--tone": toneFor(article.title) } as React.CSSProperties}
+            onPointerDown={onPointerDown}
+            onPointerUp={onPointerUp}
+          >
             {hasImage ? (
               <img
                 className="plate-img"
@@ -72,7 +119,7 @@ export const Plate = memo(function Plate({
             <div className="plate-scrim" aria-hidden="true" />
 
             <div className="plate-meta">
-              {whyText && whyKind === "topic" ? (
+              {whyText && (whyKind === "topic" || whyKind === "day") ? (
                 <span className="plate-chip plate-why">
                   <Sparkles size={14} aria-hidden="true" />
                   <span>{whyText}</span>
@@ -80,10 +127,40 @@ export const Plate = memo(function Plate({
               ) : (
                 <span />
               )}
-              {article.minutes > 0 && (
-                <span className="plate-chip">{t("feed.readTime", { count: article.minutes })}</span>
-              )}
+              <span className="flex items-center gap-3">
+                {article.minutes > 0 && (
+                  <span className="plate-chip">{t("feed.readTime", { count: article.minutes })}</span>
+                )}
+                {canListen && active && (
+                  <button
+                    type="button"
+                    className="plate-chip plate-listen"
+                    aria-pressed={listening}
+                    aria-label={listening ? t("tools.listenStop") : t("tools.listen")}
+                    onClick={onListen}
+                  >
+                    {listening ? <VolumeX size={18} /> : <Volume2 size={18} />}
+                  </button>
+                )}
+              </span>
             </div>
+
+            {quote && (
+              <blockquote className="plate-pull rise" style={{ "--d": 1 } as React.CSSProperties}>
+                {quote}
+              </blockquote>
+            )}
+
+            {burst && (
+              <Heart
+                key={burst.n}
+                className="plate-burst"
+                size={96}
+                fill="currentColor"
+                style={{ left: burst.x - 48, top: burst.y - 48 }}
+                aria-hidden="true"
+              />
+            )}
 
             <div className="plate-body">
               <h2 className="rise" style={{ "--d": 0 } as React.CSSProperties}>
@@ -96,13 +173,15 @@ export const Plate = memo(function Plate({
                   {article.description}
                 </p>
               )}
-              <p
-                className="plate-extract rise"
-                data-open={open}
-                style={{ "--d": 2 } as React.CSSProperties}
-              >
-                {article.extract}
-              </p>
+              {!quote && (
+                <p
+                  className="plate-extract rise"
+                  data-open={open}
+                  style={{ "--d": 2 } as React.CSSProperties}
+                >
+                  {article.extract}
+                </p>
+              )}
               {long && (
                 <button
                   type="button"
@@ -151,6 +230,12 @@ export const Plate = memo(function Plate({
                 <BookOpen size={23} />
               </span>
               <span>{t("feed.read")}</span>
+            </button>
+            <button type="button" className="act" onClick={() => onDeeper(article)}>
+              <span className="act-disc">
+                <Network size={23} />
+              </span>
+              <span>{t("pages.deeper")}</span>
             </button>
             <button
               type="button"

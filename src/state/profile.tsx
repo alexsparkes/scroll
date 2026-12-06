@@ -19,6 +19,7 @@ import {
   flatWeights,
   weightsFromQuiz,
   type Mode,
+  type Interest,
   type Profile,
   type SignalKind,
 } from "../lib/profile";
@@ -38,6 +39,7 @@ function load(): Profile {
     weights: { ...flatWeights(), ...stored.weights },
     picks: (stored.picks ?? []).filter(isTopicId),
     interests: Array.isArray(stored.interests) ? stored.interests.slice(0, 12) : [],
+    following: Array.isArray(stored.following) ? stored.following.slice(0, 60) : [],
   });
 }
 
@@ -58,6 +60,9 @@ interface ProfileContextValue {
   setMode: (mode: Mode) => void;
   /** Learn from behaviour. Does nothing in "random only" mode. */
   signal: (ref: SignalRef, kind: SignalKind) => void;
+  follow: (page: Interest) => void;
+  unfollow: (lang: string, title: string) => void;
+  isFollowing: (lang: string, title: string) => boolean;
   exportCode: () => string;
   importCode: (code: string) => boolean;
   reset: () => void;
@@ -150,6 +155,27 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
     [apply]
   );
 
+  const follow = useCallback(
+    (page: Interest) =>
+      commit((p) => ({
+        ...p,
+        following: [
+          page,
+          ...p.following.filter((f) => !(f.lang === page.lang && f.title === page.title)),
+        ].slice(0, 60),
+      })),
+    [commit]
+  );
+  const unfollow = useCallback(
+    (lang: string, title: string) =>
+      commit((p) => ({ ...p, following: p.following.filter((f) => !(f.lang === lang && f.title === title)) })),
+    [commit]
+  );
+  const isFollowing = useCallback(
+    (lang: string, title: string) => profile.following.some((f) => f.lang === lang && f.title === title),
+    [profile.following]
+  );
+
   const exportCode = useCallback(() => encodeProfile(latest.current), []);
 
   const importCode = useCallback(
@@ -177,12 +203,15 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
       setWeight,
       setMode,
       signal,
+      follow,
+      unfollow,
+      isFollowing,
       exportCode,
       importCode,
       reset,
       latest,
     }),
-    [profile, completeQuiz, skipQuiz, retakeQuiz, setWeight, setMode, signal, exportCode, importCode, reset]
+    [profile, completeQuiz, skipQuiz, retakeQuiz, setWeight, setMode, signal, follow, unfollow, isFollowing, exportCode, importCode, reset]
   );
 
   return <ProfileContext.Provider value={value}>{children}</ProfileContext.Provider>;

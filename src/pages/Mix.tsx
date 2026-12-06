@@ -7,6 +7,9 @@ import { fetchTileImages } from "../lib/discovery";
 import { toneFor } from "../lib/tone";
 import type { Mode } from "../lib/profile";
 import { useProfile } from "../state/profile";
+import { streakOf, useStats, weekOf } from "../state/stats";
+import { TasteInvite } from "../components/TasteInvite";
+import { tasteLink } from "../lib/links";
 import { useToast } from "../state/toast";
 
 const MODES: Mode[] = ["random", "balanced", "focused"];
@@ -26,6 +29,13 @@ export default function Mix() {
   const [code, setCode] = useState("");
   const [bad, setBad] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  const stats = useStats();
+  const week = weekOf(stats);
+  const streak = streakOf(stats);
+  const top = TOPICS.filter(({ id }) => profile.weights[id as TopicId] >= 0.8)
+    .sort((a, b) => profile.weights[b.id as TopicId] - profile.weights[a.id as TopicId])
+    .slice(0, 3)
+    .map(({ id }) => t(`topics.${id}`));
   const [images, setImages] = useState<Record<string, string>>({});
 
   useEffect(() => {
@@ -35,6 +45,19 @@ export default function Mix() {
       .catch(() => {});
     return () => ctrl.abort();
   }, []);
+
+  const share = async () => {
+    const url = tasteLink(exportCode());
+    try {
+      if (typeof navigator.share === "function") await navigator.share({ title: t("mix.title"), url });
+      else {
+        await navigator.clipboard.writeText(url);
+        toast.show(t("mix.shared"));
+      }
+    } catch (e) {
+      if ((e as DOMException)?.name !== "AbortError") setCode(url);
+    }
+  };
 
   const copy = async () => {
     try {
@@ -55,6 +78,26 @@ export default function Mix() {
       <p className="mt-2 text-sm text-muted tnum">
         {profile.signals > 0 ? t("mix.signals", { count: profile.signals }) : t("mix.none")}
       </p>
+
+      <TasteInvite />
+
+      <section className="recap" aria-labelledby="week-h">
+        <h2 id="week-h" className="section-title">
+          {t("recap.title")}
+        </h2>
+        {week.r + week.s + week.q === 0 ? (
+          <p className="mt-2 text-muted">{t("recap.empty")}</p>
+        ) : (
+          <>
+            <p className="mt-3 font-text text-[1.1875rem] leading-relaxed text-ink-2">
+              {t("recap.line", { read: week.r, saved: week.s })}
+              {week.q > 0 && ` ${t("recap.quiz", { right: week.c, total: week.q })}`}
+              {top.length > 0 && ` ${t("recap.mostly", { topics: top.join(", ") })}`}
+            </p>
+          </>
+        )}
+        {streak > 1 && <p className="mt-2 font-semibold tnum">{t("daily.streak", { count: streak })}</p>}
+      </section>
 
       <div className="mt-12 grid gap-14">
         <section aria-labelledby="mode-h">
@@ -115,6 +158,9 @@ export default function Mix() {
           <div className="flex flex-wrap gap-3">
             <button type="button" className="btn" onClick={retakeQuiz}>
               {t("mix.retake")}
+            </button>
+            <button type="button" className="btn" onClick={share}>
+              {t("mix.share")}
             </button>
             <button type="button" className="btn" onClick={copy}>
               {t("mix.export")}

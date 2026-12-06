@@ -5,6 +5,7 @@ import { PAIRS, TOPICS, type TopicId } from "../lib/topics";
 import { fetchTileImages } from "../lib/discovery";
 import { toneFor } from "../lib/tone";
 import { useProfile } from "../state/profile";
+import { TasteInvite } from "../components/TasteInvite";
 
 const MIN_PICKS = 3;
 
@@ -43,6 +44,7 @@ export default function Welcome() {
   return (
     <div className="welcome">
       <div className="welcome-inner">
+        <TasteInvite />
         <header className="welcome-head">
           <div className="flex items-center justify-between gap-3">
             {step > 0 ? (

@@ -1447,3 +1447,228 @@
 .field:focus-visible {
   border-color: var(--accent);
 }
+
+/* Pull-quote plate */
+.plate-pull {
+  position: absolute;
+  left: 24px;
+  right: 24px;
+  top: 22%;
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(2rem, 8vw, 3.25rem);
+  line-height: 1.08;
+  letter-spacing: -0.01em;
+  color: var(--plate-ink);
+  text-wrap: balance;
+}
+@media (min-width: 1024px) {
+  .plate-pull {
+    left: 12%;
+    right: 12%;
+    font-size: 3.75rem;
+  }
+}
+
+/* Double-tap burst */
+.plate-burst {
+  position: absolute;
+  z-index: 3;
+  pointer-events: none;
+  color: var(--accent);
+  filter: drop-shadow(0 4px 14px oklch(0.1 0.01 60 / 0.5));
+  animation: burst 700ms var(--ease-out) forwards;
+}
+@keyframes burst {
+  0% {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+  25% {
+    opacity: 1;
+    transform: scale(1.1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1) translateY(-24px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .plate-burst {
+    animation-duration: 1ms;
+  }
+}
+
+.plate-listen {
+  display: inline-grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  margin: -6px -6px -6px 0;
+  border-radius: 999px;
+}
+.plate-listen[aria-pressed="true"] {
+  background: var(--accent);
+  color: var(--on-accent);
+  text-shadow: none;
+}
+.plate-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+}
+
+/* Page hero */
+.hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 18px;
+}
+.hero-hint {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 18px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: color-mix(in oklab, var(--plate-ink) 70%, transparent);
+}
+
+/* Quiz plate */
+.quiz {
+  background: var(--tone);
+}
+.quiz-body {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 14px;
+  max-height: none;
+  padding: 56px 24px 96px;
+  overflow-y: auto;
+  background: none;
+}
+@media (min-width: 1024px) {
+  .quiz-body {
+    max-width: 44rem;
+    margin: 0 auto;
+    padding: 64px 0;
+  }
+}
+.quiz-q {
+  font-family: var(--font-sans);
+  font-size: 0.875rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: color-mix(in oklab, var(--plate-ink) 72%, transparent);
+}
+.quiz-prompt {
+  font-family: var(--font-display);
+  font-size: clamp(1.5rem, 5.6vw, 2.5rem);
+  line-height: 1.12;
+  color: var(--plate-ink);
+  text-wrap: balance;
+}
+.quiz-options {
+  display: grid;
+  gap: 10px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.quiz-opt {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 48px;
+  padding: 8px 16px;
+  border-radius: 14px;
+  border: 1px solid oklch(1 0 0 / 0.28);
+  background: oklch(1 0 0 / 0.08);
+  color: var(--plate-ink);
+  font-size: 1.0625rem;
+  font-weight: 600;
+  text-align: left;
+  transition: background-color 160ms ease, border-color 160ms ease, transform 160ms var(--ease-out), opacity 200ms ease;
+}
+.quiz-opt:active:not(:disabled) {
+  transform: scale(0.98);
+}
+@media (hover: hover) {
+  .quiz-opt:hover:not(:disabled) {
+    background: oklch(1 0 0 / 0.18);
+  }
+}
+.quiz-opt[data-state="right"] {
+  background: oklch(0.62 0.15 150);
+  border-color: transparent;
+  color: oklch(0.14 0.03 150);
+}
+.quiz-opt[data-state="wrong"] {
+  background: var(--accent);
+  border-color: transparent;
+  color: var(--on-accent);
+}
+.quiz-opt[data-state="dim"] {
+  opacity: 0.45;
+}
+.quiz-result {
+  min-height: 0;
+  margin-top: 6px;
+}
+.quiz-verdict {
+  margin-bottom: 12px;
+  font-family: var(--font-display);
+  font-size: 1.75rem;
+  line-height: 1.1;
+  color: var(--plate-ink);
+}
+
+/* End of Today's five */
+.end-plate {
+  display: grid;
+  justify-items: center;
+  padding: 24px;
+  text-align: center;
+}
+
+/* Discover cards */
+.daily-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 20px 22px;
+  border-radius: 20px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  text-decoration: none;
+  transition: background-color 160ms ease, transform 160ms var(--ease-out);
+}
+.daily-card:active {
+  transform: scale(0.99);
+}
+@media (hover: hover) {
+  .daily-card:hover {
+    background: var(--raised);
+  }
+}
+
+/* Shared-taste invite and weekly recap */
+.invite {
+  margin-top: 28px;
+  padding: 20px 22px;
+  border-radius: 20px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+.recap {
+  margin-top: 40px;
+}

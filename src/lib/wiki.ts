@@ -31,6 +31,7 @@ export interface WikiImage {
 export type ArticleSource =
   | { kind: "topic"; topic: string }
   | { kind: "link"; from: string }
+  | { kind: "day"; year?: number }
   | { kind: "random" };
 
 export interface Article {
@@ -164,16 +165,29 @@ export async function fetchRandomBatch(
   return feedWorthy(data.query?.pages ?? [], lang);
 }
 
-/** Pages that make a good full-screen plate: real text, no disambiguations, images preferred. */
+/** Titles that are lists, year pages or other index-like pages, per edition. */
+const INDEXY =
+  /^(List of|Lists of|Index of|Outline of|Timeline of|Liste |Lista |Elenco |Anexo:|Cronologia |Cronología |Chronologie |Zeitleiste |Übersicht |Wikipedia|Portal:|Category:|一覧|年表|\d{3,4}( in |年|$)|\d{4}[–-]\d{2,4} )/i;
+const LISTY_EXTRACT = /^(This (is a )?list|The following is a list|Esta es una lista|Voici une liste|Dies ist eine Liste|Questa è una lista)/i;
+
+/**
+ * Pages that make a good full-screen plate: real text, no disambiguations or
+ * lists, and a preference for ones with a photograph (image-less pages are
+ * thinned out so the feed stays visual).
+ */
 export function feedWorthy(pages: RawPage[], lang: LangCode): Article[] {
   const out: Article[] = [];
   for (const page of pages.slice().sort(byIndex)) {
     const article = toArticle(page, lang);
     if (!article) continue;
-    if (article.extract.length < 90) continue;
+    if (article.extract.length < 120) continue;
+    if (INDEXY.test(article.title) || LISTY_EXTRACT.test(article.extract)) continue;
     if (DISAMBIGUATION.test(article.extract.slice(0, 200))) continue;
-    // Image-less pages only make the cut when they have something to say.
-    if (!article.image && article.extract.length < 320) continue;
+    if (!article.image) {
+      // Text-only pages must be substantial, and only some of them make it.
+      if (article.extract.length < 360) continue;
+      if (Math.random() < 0.45) continue;
+    }
     out.push(article);
   }
   return out;

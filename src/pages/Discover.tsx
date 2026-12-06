@@ -13,6 +13,7 @@ import {
 } from "../lib/wiki";
 import { useReader } from "../state/reader";
 import { Thumb } from "../components/Thumb";
+import { DailyCard, YourPages } from "../components/DiscoverExtras";
 
 export default function Discover() {
   const { t } = useTranslation();
@@ -31,6 +32,11 @@ export default function Discover() {
         <h1 className="page-title">{t("discover.title")}</h1>
         <p className="mt-3 text-lg text-muted first-letter:uppercase">{today}</p>
       </header>
+
+      <div className="mb-14 grid grid-cols-[minmax(0,1fr)] gap-12">
+        <DailyCard />
+        <YourPages />
+      </div>
 
       {state.status === "loading" && <DiscoverSkeleton label={t("a11y.loading")} />}
 

@@ -56,3 +56,11 @@ linked from what you saved or read, and pure random. Saves, reads and lingering 
 down; unattended weights decay about 2% a day. "Your interests" (More → Edit interests) has per-topic sliders, a
 Random / Balanced / Focused dial, a retake, reset and an export/import code. The profile lives only in
 `localStorage` (`scroll.profile.v1`) and never leaves the device.
+
+## Learn as you scroll
+
+- **Quick questions:** every eighth plate quizzes you on articles you just passed (a fill-in-the-year or "which one is it?"), built locally from the extracts. Your weekly tally is on the interests screen.
+- **Pages:** "Go deeper" on any plate opens that subject as its own feed: the subject first, then what it links to. Follow a page and it seeds your feed; followed pages live in Discover.
+- **Today's five:** a short, finite session (today's featured article plus four picked from your taste) with a proper ending and a streak.
+- **Share as a picture:** the share button sends a 1080×1920 card of the plate where the browser can share files, otherwise a link.
+- Double-tap a plate to save it; read articles aloud and roll on automatically with the speaker button; share your taste as a link.

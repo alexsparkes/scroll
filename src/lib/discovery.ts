@@ -83,7 +83,8 @@ export async function fetchMixedBatch(
   }
 
   const plan = PLANS[profile.mode];
-  const seeds = profile.interests.filter((i) => i.lang === lang).slice(0, 8);
+  // Followed pages first: they are the strongest signal of what you want more of.
+  const seeds = [...profile.following, ...profile.interests].filter((i) => i.lang === lang).slice(0, 10);
   const linkShare = seeds.length ? plan.link : 0;
   const nLink = Math.round(BATCH * linkShare);
   const nTopic = Math.round(BATCH * (plan.topic + (plan.link - linkShare)));
@@ -97,7 +98,7 @@ export async function fetchMixedBatch(
 
   if (nLink > 0) {
     // Favour recent interests, but not exclusively.
-    const chosen = shuffle(seeds.slice(0, 5)).slice(0, 2);
+    const chosen = shuffle(seeds.slice(0, 6)).slice(0, 2);
     for (const seed of chosen) {
       jobs.push(fetchLinkedBatch(lang, seed.title, Math.ceil(nLink / chosen.length), signal));
     }

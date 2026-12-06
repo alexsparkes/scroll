@@ -5,6 +5,9 @@ export type Mode = "random" | "balanced" | "focused";
 export interface Interest {
   lang: string;
   title: string;
+  /** Cached for the "Your pages" list. */
+  thumb?: string;
+  desc?: string;
 }
 
 export interface Profile {
@@ -18,6 +21,8 @@ export interface Profile {
   signals: number;
   /** Recent saves and reads, seeds for link-graph discovery. */
   interests: Interest[];
+  /** Pages (articles) the user follows; they seed the link-graph part of the feed. */
+  following: Interest[];
   updatedAt: number;
 }
 
@@ -37,6 +42,7 @@ export const emptyProfile = (): Profile => ({
   weights: flatWeights(),
   signals: 0,
   interests: [],
+  following: [],
   updatedAt: Date.now(),
 });
 

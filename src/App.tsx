@@ -13,6 +13,8 @@ import { ToastProvider } from "./state/toast";
 import Feed from "./pages/Feed";
 
 const Welcome = lazy(() => import("./pages/Welcome"));
+const PageView = lazy(() => import("./pages/PageView"));
+const Daily = lazy(() => import("./pages/Daily"));
 const Mix = lazy(() => import("./pages/Mix"));
 
 const Discover = lazy(() => import("./pages/Discover"));
@@ -61,6 +63,8 @@ function Shell() {
                 <Route path="/saved" element={<Saved />} />
                 <Route path="/more" element={<More />} />
                 <Route path="/mix" element={<Mix />} />
+                <Route path="/page" element={<PageView />} />
+                <Route path="/daily" element={<Daily />} />
                 <Route path="*" element={<NotFound />} />
               </Routes>
             </Suspense>
