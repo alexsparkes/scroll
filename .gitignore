@@ -22,3 +22,9 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Local tooling
+.code-review-graph/
+.agents/
+skills-lock.json
+.claude/skills/
