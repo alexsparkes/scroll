@@ -184,9 +184,9 @@ export function feedWorthy(pages: RawPage[], lang: LangCode): Article[] {
     if (INDEXY.test(article.title) || LISTY_EXTRACT.test(article.extract)) continue;
     if (DISAMBIGUATION.test(article.extract.slice(0, 200))) continue;
     if (!article.image) {
-      // Text-only pages must be substantial, and only some of them make it.
+      // Text-only pages look bad as plates, so only a rare one makes it.
       if (article.extract.length < 360) continue;
-      if (Math.random() < 0.45) continue;
+      if (Math.random() < 0.93) continue;
     }
     out.push(article);
   }
