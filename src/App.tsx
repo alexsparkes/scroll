@@ -6,10 +6,14 @@ import { Nav } from "./components/Nav";
 import { Reader } from "./components/Reader";
 import { useReader } from "./state/reader";
 import { FeedProvider } from "./state/feed";
+import { ProfileProvider, useProfile } from "./state/profile";
 import { SavedProvider } from "./state/saved";
 import { ThemeProvider } from "./state/theme";
 import { ToastProvider } from "./state/toast";
 import Feed from "./pages/Feed";
+
+const Welcome = lazy(() => import("./pages/Welcome"));
+const Mix = lazy(() => import("./pages/Mix"));
 
 const Discover = lazy(() => import("./pages/Discover"));
 const Search = lazy(() => import("./pages/Search"));
@@ -29,6 +33,15 @@ function Shell() {
   const { t } = useTranslation();
   const { current } = useReader();
   const { pathname } = useLocation();
+  const { decided } = useProfile();
+
+  if (!decided) {
+    return (
+      <Suspense fallback={null}>
+        <Welcome />
+      </Suspense>
+    );
+  }
 
   return (
     <>
@@ -47,6 +60,7 @@ function Shell() {
                 <Route path="/search" element={<Search />} />
                 <Route path="/saved" element={<Saved />} />
                 <Route path="/more" element={<More />} />
+                <Route path="/mix" element={<Mix />} />
                 <Route path="*" element={<NotFound />} />
               </Routes>
             </Suspense>
@@ -63,12 +77,14 @@ export default function App() {
     <ThemeProvider>
       <ToastProvider>
         <SavedProvider>
-          <BrowserRouter>
-            <FeedProvider>
-              <ScrollToTop />
-              <Shell />
-            </FeedProvider>
-          </BrowserRouter>
+          <ProfileProvider>
+            <BrowserRouter>
+              <FeedProvider>
+                <ScrollToTop />
+                <Shell />
+              </FeedProvider>
+            </BrowserRouter>
+          </ProfileProvider>
         </SavedProvider>
       </ToastProvider>
     </ThemeProvider>

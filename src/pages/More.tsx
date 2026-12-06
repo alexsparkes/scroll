@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Link } from "react-router";
 import { useTranslation } from "react-i18next";
 import { Check } from "lucide-react";
 import { LANGUAGES } from "../lib/wiki";
@@ -50,6 +51,16 @@ export default function More() {
               );
             })}
           </ul>
+        </section>
+
+        <section aria-labelledby="int-h">
+          <h2 id="int-h" className="section-title">
+            {t("more.interests")}
+          </h2>
+          <p className="mt-1 mb-5 text-muted">{t("more.interestsHint")}</p>
+          <Link to="/mix" className="btn">
+            {t("more.editInterests")}
+          </Link>
         </section>
 
         <section aria-labelledby="theme-h">

@@ -1,0 +1,6 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    { "name": "scroll-dev", "runtimeExecutable": "bunx", "runtimeArgs": ["vite", "--port", "5174", "--strictPort"], "port": 5174 }
+  ]
+}

@@ -4,6 +4,7 @@ import { ArrowLeft, Bookmark, ExternalLink, Share, X } from "lucide-react";
 import { useReader, type ReaderTarget } from "../state/reader";
 import { useSaved } from "../state/saved";
 import { useToast } from "../state/toast";
+import { useProfile } from "../state/profile";
 import {
   articleId,
   fetchArticleHtml,
@@ -56,6 +57,7 @@ function ReaderSheet({
   const { t } = useTranslation();
   const { isSaved, toggleSave } = useSaved();
   const toast = useToast();
+  const { signal } = useProfile();
   const [result, setResult] = useState<Partial | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [scrolled, setScrolled] = useState(false);
@@ -131,9 +133,10 @@ function ReaderSheet({
     (next: ReaderTarget) => {
       trail.current.push(target);
       setTrailTitle(target.title);
+      signal({ lang: next.lang, title: next.title }, "read");
       open(next, { replace: true });
     },
-    [open, target]
+    [open, target, signal]
   );
 
   const goBack = useCallback(() => {
@@ -204,6 +207,7 @@ function ReaderSheet({
             disabled={!view.article}
             onClick={() => {
               const nowSaved = toggleSave(article);
+              if (nowSaved) signal({ lang: article.lang, title: article.title }, "save");
               toast.show(nowSaved ? t("saved.savedToast") : t("saved.unsavedToast"));
             }}
           >

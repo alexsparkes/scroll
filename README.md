@@ -47,3 +47,12 @@ DESIGN.md    the visual system
 MIT. Article text and images come from Wikipedia and Wikimedia Commons under CC BY-SA and the licenses on each file page. Wikipedia is a trademark of the Wikimedia Foundation, which is not affiliated with this project.
 
 Created by [Alex Sparkes](https://alexspark.es).
+
+## Your taste, on your device
+
+On first run Scroll asks what you're into (a topic-tile quiz plus a quick "this or that" round) and builds a small
+taste profile of 18 topic weights. The feed then mixes topic picks (Wikipedia's `articletopic:` search), articles
+linked from what you saved or read, and pure random. Saves, reads and lingering nudge the weights; skips nudge them
+down; unattended weights decay about 2% a day. "Your interests" (More → Edit interests) has per-topic sliders, a
+Random / Balanced / Focused dial, a retake, reset and an export/import code. The profile lives only in
+`localStorage` (`scroll.profile.v1`) and never leaves the device.

@@ -1,6 +1,6 @@
 import { memo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { BookOpen, Bookmark, ChevronDown, ChevronUp, Share } from "lucide-react";
+import { BookOpen, Bookmark, ChevronDown, ChevronUp, Link2, Share, Shuffle, Sparkles } from "lucide-react";
 import type { Article } from "../lib/wiki";
 import { initialOf, toneFor } from "../lib/tone";
 
@@ -12,6 +12,8 @@ interface PlateProps {
   saved: boolean;
   first: boolean;
   last: boolean;
+  whyKind?: "topic" | "link" | "random";
+  whyText?: string;
   onSave: (a: Article) => void;
   onShare: (a: Article) => void;
   onRead: (a: Article) => void;
@@ -26,6 +28,8 @@ export const Plate = memo(function Plate({
   saved,
   first,
   last,
+  whyKind,
+  whyText,
   onSave,
   onShare,
   onRead,
@@ -92,6 +96,12 @@ export const Plate = memo(function Plate({
               >
                 {article.extract}
               </p>
+              {whyText && whyKind && (
+                <p className="plate-why rise" style={{ "--d": 4 } as React.CSSProperties}>
+                  {whyKind === "topic" ? <Sparkles size={14} /> : whyKind === "link" ? <Link2 size={14} /> : <Shuffle size={14} />}
+                  <span>{whyText}</span>
+                </p>
+              )}
               {long && (
                 <button
                   type="button"

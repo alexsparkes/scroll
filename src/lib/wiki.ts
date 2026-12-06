@@ -28,6 +28,11 @@ export interface WikiImage {
 }
 
 /** The lightweight article shape used by the feed, search, saved and reader. */
+export type ArticleSource =
+  | { kind: "topic"; topic: string }
+  | { kind: "link"; from: string }
+  | { kind: "random" };
+
 export interface Article {
   id: string;
   lang: LangCode;
@@ -37,6 +42,10 @@ export interface Article {
   image?: WikiImage;
   /** Estimated reading time in minutes (0 when unknown). */
   minutes: number;
+  /** Where the recommender found it (only set when taste-based mixing is on). */
+  source?: ArticleSource;
+  /** Topic id when known (topic-sourced articles). */
+  topic?: string;
 }
 
 export const articleId = (lang: string, title: string) =>
@@ -76,7 +85,7 @@ async function getJson<T>(url: string, signal?: AbortSignal): Promise<T> {
   return (await res.json()) as T;
 }
 
-async function action<T>(lang: string, params: Params, signal?: AbortSignal) {
+export async function action<T>(lang: string, params: Params, signal?: AbortSignal) {
   const qs = new URLSearchParams({
     action: "query",
     format: "json",
@@ -89,7 +98,7 @@ async function action<T>(lang: string, params: Params, signal?: AbortSignal) {
   return getJson<T>(`https://${lang}.wikipedia.org/w/api.php?${qs}`, signal);
 }
 
-interface RawPage {
+export interface RawPage {
   pageid: number;
   title: string;
   index?: number;
@@ -103,7 +112,7 @@ interface RawPage {
 const DISAMBIGUATION =
   /\b(may refer to|puede (referirse|referir)|peut (désigner|faire référence)|bezeichnet|steht für|pode (referir|designar)|può riferirsi|を指す|可以指)\b/i;
 
-function toArticle(page: RawPage, lang: LangCode): Article | null {
+export function toArticle(page: RawPage, lang: LangCode): Article | null {
   const extract = (page.extract ?? "").trim();
   if (!extract) return null;
   return {
@@ -123,7 +132,7 @@ function toArticle(page: RawPage, lang: LangCode): Article | null {
   };
 }
 
-const byIndex = (a: RawPage, b: RawPage) => (a.index ?? 0) - (b.index ?? 0);
+export const byIndex = (a: RawPage, b: RawPage) => (a.index ?? 0) - (b.index ?? 0);
 
 /**
  * One request for a whole batch of random articles with images, descriptions,
@@ -152,9 +161,13 @@ export async function fetchRandomBatch(
     },
     signal
   );
-  const pages = (data.query?.pages ?? []).slice().sort(byIndex);
+  return feedWorthy(data.query?.pages ?? [], lang);
+}
+
+/** Pages that make a good full-screen plate: real text, no disambiguations, images preferred. */
+export function feedWorthy(pages: RawPage[], lang: LangCode): Article[] {
   const out: Article[] = [];
-  for (const page of pages) {
+  for (const page of pages.slice().sort(byIndex)) {
     const article = toArticle(page, lang);
     if (!article) continue;
     if (article.extract.length < 90) continue;
@@ -165,6 +178,17 @@ export async function fetchRandomBatch(
   }
   return out;
 }
+
+export const FEED_PROPS = {
+  prop: "extracts|pageimages|description|info",
+  exintro: 1,
+  explaintext: 1,
+  exsentences: 4,
+  exlimit: "max",
+  piprop: "thumbnail",
+  pithumbsize: 1280,
+  pilimit: "max",
+} as const;
 
 export async function fetchSearch(
   lang: LangCode,

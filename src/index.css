@@ -1222,3 +1222,163 @@
     display: none;
   }
 }
+
+/* Why-note on a plate */
+.plate-why {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 12px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: color-mix(in oklab, currentColor 72%, transparent);
+}
+
+/* Welcome quiz */
+.welcome {
+  min-height: 100dvh;
+  background: var(--bg);
+  color: var(--ink);
+  overflow-y: auto;
+}
+.welcome-inner {
+  max-width: 64rem;
+  margin: 0 auto;
+  padding: 20px 16px 120px;
+}
+@media (min-width: 768px) {
+  .welcome-inner {
+    padding: 40px 48px 96px;
+  }
+}
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin: 32px 0 0;
+  padding: 0;
+  list-style: none;
+}
+@media (min-width: 640px) {
+  .tiles {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (min-width: 1024px) {
+  .tiles {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+}
+.tile {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 5;
+  overflow: hidden;
+  border-radius: 16px;
+  color: #fff;
+  text-align: left;
+  outline-offset: 3px;
+  transition: transform 200ms var(--ease-out), box-shadow 200ms ease;
+}
+.tile img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.tile::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to top, rgb(0 0 0 / 0.72), transparent 60%);
+}
+.tile-label {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 10px;
+  z-index: 1;
+  font-family: var(--font-display);
+  font-size: 1.5rem;
+  line-height: 1.05;
+}
+.tile-check {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.tile:active {
+  transform: scale(0.97);
+}
+.tile[aria-pressed="true"] {
+  box-shadow: 0 0 0 3px var(--bg), 0 0 0 6px var(--accent);
+}
+.welcome-foot {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  justify-content: center;
+  padding: 16px 0 calc(16px + env(safe-area-inset-bottom));
+  margin-top: 24px;
+  background: linear-gradient(to top, var(--bg) 70%, transparent);
+}
+.pair {
+  display: grid;
+  gap: 12px;
+  margin-top: 32px;
+}
+@media (min-width: 768px) {
+  .pair {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+.pair-card {
+  min-height: 38dvh;
+  padding: 24px;
+  border-radius: 20px;
+  color: #fff;
+  text-align: left;
+  font-family: var(--font-display);
+  font-size: clamp(2rem, 7vw, 3.25rem);
+  line-height: 1;
+  display: flex;
+  align-items: flex-end;
+  transition: transform 200ms var(--ease-out);
+}
+.pair-card:active {
+  transform: scale(0.98);
+}
+
+/* Mix sliders */
+.mix-row {
+  display: grid;
+  grid-template-columns: minmax(7rem, 11rem) minmax(0, 1fr);
+  align-items: center;
+  gap: 16px;
+  min-height: 48px;
+}
+.mix-row label {
+  font-weight: 600;
+}
+.mix-row input[type="range"] {
+  width: 100%;
+  accent-color: var(--accent);
+}
+.field {
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+}

@@ -1,0 +1,156 @@
+import { useState } from "react";
+import { useTranslation } from "react-i18next";
+import { TOPICS, type TopicId } from "../lib/topics";
+import { MAX_WEIGHT, type Mode } from "../lib/profile";
+import { useProfile } from "../state/profile";
+import { useToast } from "../state/toast";
+
+const MODES: Mode[] = ["random", "balanced", "focused"];
+
+export default function Mix() {
+  const { t } = useTranslation();
+  const { profile, setWeight, setMode, retakeQuiz, exportCode, importCode, reset } = useProfile();
+  const toast = useToast();
+  const [code, setCode] = useState("");
+  const [bad, setBad] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(exportCode());
+      toast.show(t("mix.exported"));
+    } catch {
+      setCode(exportCode());
+    }
+  };
+
+  return (
+    <div className="page page-narrow">
+      <h1 className="page-title">{t("mix.title")}</h1>
+      <p className="mt-4 max-w-[56ch] font-text text-[1.1875rem] leading-relaxed text-ink-2">{t("mix.intro")}</p>
+      <p className="mt-2 text-sm text-muted tnum">
+        {profile.signals > 0 ? t("mix.signals", { count: profile.signals }) : t("mix.none")}
+      </p>
+
+      <div className="mt-12 grid gap-14">
+        <section aria-labelledby="mode-h">
+          <h2 id="mode-h" className="section-title mb-5">
+            {t("mix.modeLabel")}
+          </h2>
+          <div className="segmented" role="group" aria-label={t("mix.modeLabel")}>
+            {MODES.map((m) => (
+              <button key={m} type="button" aria-pressed={profile.mode === m} onClick={() => setMode(m)}>
+                {t(`mix.${m}`)}
+              </button>
+            ))}
+          </div>
+          <p className="mt-4 max-w-[56ch] text-muted">{t(`mix.${profile.mode}Hint`)}</p>
+        </section>
+
+        {profile.mode !== "random" && (
+          <section aria-labelledby="topics-h">
+            <h2 id="topics-h" className="section-title">
+              {t("mix.topicsTitle")}
+            </h2>
+            <p className="mt-1 mb-6 text-muted">{t("mix.topicsHint")}</p>
+            <ul className="m-0 grid list-none gap-1 p-0">
+              {TOPICS.map(({ id }) => (
+                <li key={id} className="mix-row">
+                  <label htmlFor={`w-${id}`}>{t(`topics.${id}`)}</label>
+                  <input
+                    id={`w-${id}`}
+                    type="range"
+                    min={0}
+                    max={MAX_WEIGHT}
+                    step={0.05}
+                    value={profile.weights[id as TopicId]}
+                    aria-label={t("mix.slider", { topic: t(`topics.${id}`) })}
+                    onChange={(e) => setWeight(id, Number(e.target.value))}
+                  />
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
+        <section aria-labelledby="tools-h">
+          <h2 id="tools-h" className="section-title mb-5">
+            {t("more.interests")}
+          </h2>
+          <div className="flex flex-wrap gap-3">
+            <button type="button" className="btn" onClick={retakeQuiz}>
+              {t("mix.retake")}
+            </button>
+            <button type="button" className="btn" onClick={copy}>
+              {t("mix.export")}
+            </button>
+          </div>
+          <p className="mt-3 max-w-[56ch] text-sm text-muted">{t("mix.codeHint")}</p>
+
+          <form
+            className="mt-6 grid gap-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const ok = importCode(code.trim());
+              setBad(!ok);
+              if (ok) {
+                setCode("");
+                toast.show(t("mix.imported"));
+              }
+            }}
+          >
+            <label htmlFor="code" className="font-semibold">
+              {t("mix.importLabel")}
+            </label>
+            <div className="flex flex-wrap gap-2">
+              <input
+                id="code"
+                className="field min-w-0 flex-1"
+                value={code}
+                placeholder={t("mix.importPlaceholder")}
+                aria-invalid={bad}
+                onChange={(e) => {
+                  setCode(e.target.value);
+                  setBad(false);
+                }}
+              />
+              <button type="submit" className="btn" disabled={!code.trim()}>
+                {t("mix.importApply")}
+              </button>
+            </div>
+            {bad && (
+              <p role="alert" className="text-sm font-semibold text-accent-ink">
+                {t("mix.importBad")}
+              </p>
+            )}
+          </form>
+
+          <div className="mt-8">
+            {confirming ? (
+              <div className="flex flex-wrap items-center gap-3">
+                <p className="mr-2 font-semibold">{t("mix.resetConfirm")}</p>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={() => {
+                    reset();
+                    toast.show(t("mix.resetDone"));
+                  }}
+                >
+                  {t("mix.resetYes")}
+                </button>
+                <button type="button" className="btn" onClick={() => setConfirming(false)}>
+                  {t("mix.resetNo")}
+                </button>
+              </div>
+            ) : (
+              <button type="button" className="btn" onClick={() => setConfirming(true)}>
+                {t("mix.reset")}
+              </button>
+            )}
+          </div>
+        </section>
+      </div>
+    </div>
+  );
+}

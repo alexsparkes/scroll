@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
+import type { TFunction } from "i18next";
 import { ChevronUp, WifiOff } from "lucide-react";
 import { useFeed } from "../state/feed";
 import { useSaved } from "../state/saved";
 import { useReader } from "../state/reader";
+import { useProfile } from "../state/profile";
 import { useToast } from "../state/toast";
 import { Plate } from "../components/Plate";
 import { shareArticle } from "../lib/share";
@@ -19,6 +21,7 @@ export default function Feed() {
   const { isSaved, toggleSave } = useSaved();
   const { current: readerOpen, open } = useReader();
   const toast = useToast();
+  const { signal } = useProfile();
   const scroller = useRef<HTMLDivElement>(null);
   const restored = useRef(false);
 
@@ -90,12 +93,36 @@ export default function Feed() {
   const save = useCallback(
     (a: Article) => {
       const nowSaved = toggleSave(a);
+      if (nowSaved) signal({ lang: a.lang, title: a.title, topic: a.topic }, "save");
       toast.show(nowSaved ? t("saved.savedToast") : t("saved.unsavedToast"));
     },
-    [toggleSave, toast, t]
+    [toggleSave, toast, t, signal]
   );
   const share = useCallback((a: Article) => shareArticle(a, t, toast.show), [t, toast.show]);
-  const read = useCallback((a: Article) => open({ lang: a.lang, title: a.title }), [open]);
+  const read = useCallback(
+    (a: Article) => {
+      signal({ lang: a.lang, title: a.title, topic: a.topic }, "read");
+      open({ lang: a.lang, title: a.title });
+    },
+    [open, signal]
+  );
+
+  // Taste from behaviour: lingering is interest, a flick past is not.
+  const shown = useRef<{ index: number; at: number } | null>(null);
+  useEffect(() => {
+    const now = performance.now();
+    const prev = shown.current;
+    if (prev && prev.index !== activeIndex) {
+      const article = items[prev.index];
+      const ms = now - prev.at;
+      if (article && !document.hidden && ms < 180000) {
+        const ref = { lang: article.lang, title: article.title, topic: article.topic };
+        if (ms > 6000) signal(ref, "dwell");
+        else if (ms < 1200 && activeIndex > prev.index) signal(ref, "skip");
+      }
+    }
+    if (!prev || prev.index !== activeIndex) shown.current = { index: activeIndex, at: now };
+  }, [activeIndex, items, signal]);
 
   // Desktop keyboard: j/k or arrows, s to save, enter/o to read.
   useEffect(() => {
@@ -173,6 +200,8 @@ export default function Feed() {
           saved={isSaved(article.id)}
           first={i === 0}
           last={i === items.length - 1}
+          whyKind={article.source?.kind}
+          whyText={whyText(article, t)}
           onSave={save}
           onShare={share}
           onRead={read}
@@ -220,4 +249,12 @@ function FeedSkeleton({ label }: { label: string }) {
       </div>
     </div>
   );
+}
+
+function whyText(article: Article, t: TFunction): string | undefined {
+  const src = article.source;
+  if (!src) return undefined;
+  if (src.kind === "topic") return t("feed.why.topic", { topic: t(`topics.${src.topic}`) });
+  if (src.kind === "link") return t("feed.why.link", { title: src.from });
+  return t("feed.why.random");
 }

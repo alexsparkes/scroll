@@ -6,6 +6,7 @@ import { Thumb } from "./Thumb";
 import { useSaved } from "../state/saved";
 import { useReader } from "../state/reader";
 import { useToast } from "../state/toast";
+import { useProfile } from "../state/profile";
 
 interface Props {
   article: Article;
@@ -22,6 +23,7 @@ export function ArticleRow({ article, lead, actions, hideExtract }: Props) {
   const { open } = useReader();
   const { isSaved, toggleSave } = useSaved();
   const toast = useToast();
+  const { signal } = useProfile();
   const saved = isSaved(article.id);
 
   return (
@@ -30,7 +32,10 @@ export function ArticleRow({ article, lead, actions, hideExtract }: Props) {
       <button
         type="button"
         className="row-open"
-        onClick={() => open({ lang: article.lang, title: article.title })}
+        onClick={() => {
+          signal({ lang: article.lang, title: article.title, topic: article.topic }, "read");
+          open({ lang: article.lang, title: article.title });
+        }}
       >
         <Thumb article={article} />
         <span className="min-w-0 flex-1">
@@ -47,6 +52,7 @@ export function ArticleRow({ article, lead, actions, hideExtract }: Props) {
           aria-label={saved ? t("reader.unsave") : t("reader.save")}
           onClick={() => {
             const nowSaved = toggleSave(article);
+            if (nowSaved) signal({ lang: article.lang, title: article.title, topic: article.topic }, "save");
             toast.show(nowSaved ? t("saved.savedToast") : t("saved.unsavedToast"));
           }}
         >

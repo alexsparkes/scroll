@@ -8,7 +8,9 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { fetchRandomBatch, type Article } from "../lib/wiki";
+import type { Article } from "../lib/wiki";
+import { fetchMixedBatch } from "../lib/discovery";
+import { useProfile } from "./profile";
 import { useLang } from "../lib/useLang";
 
 interface FeedContextValue {
@@ -21,12 +23,15 @@ interface FeedContextValue {
   start: () => void;
   loadMore: () => void;
   retry: () => void;
+  /** Throw the loaded articles away and fetch a fresh batch (taste changed). */
+  refresh: () => void;
 }
 
 const FeedContext = createContext<FeedContextValue | null>(null);
 
 export function FeedProvider({ children }: { children: ReactNode }) {
   const lang = useLang();
+  const { latest, profile } = useProfile();
   const [items, setItems] = useState<Article[]>([]);
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -53,7 +58,7 @@ export function FeedProvider({ children }: { children: ReactNode }) {
     const timeout = window.setTimeout(() => ctrl.abort(), 12000);
     try {
       for (let attempt = 0; attempt < 3; attempt++) {
-        const batch = await fetchRandomBatch(langRef.current, ctrl.signal);
+        const batch = await fetchMixedBatch(langRef.current, latest.current, ctrl.signal);
         if (gen !== generation.current) return;
         const fresh = batch.filter((a) => !seen.current.has(a.id));
         fresh.forEach((a) => seen.current.add(a.id));
@@ -72,7 +77,7 @@ export function FeedProvider({ children }: { children: ReactNode }) {
         setLoading(false);
       }
     }
-  }, []);
+  }, [latest]);
 
   const start = useCallback(() => {
     if (started.current) return;
@@ -90,11 +95,10 @@ export function FeedProvider({ children }: { children: ReactNode }) {
     void fetchBatch();
   }, [fetchBatch]);
 
-  // A new language means a new feed.
-  const previousLang = useRef(lang);
-  useEffect(() => {
-    if (previousLang.current === lang) return;
-    previousLang.current = lang;
+  // A new language, or a new taste setup, means a new feed.
+  const resetKey = `${lang}|${profile.decided}|${profile.mode}`;
+  const previousKey = useRef(resetKey);
+  const refresh = useCallback(() => {
     generation.current++;
     controller.current?.abort();
     inflight.current = false;
@@ -104,11 +108,17 @@ export function FeedProvider({ children }: { children: ReactNode }) {
     setFailed(false);
     setLoading(false);
     if (started.current) void fetchBatch();
-  }, [lang, fetchBatch]);
+  }, [fetchBatch]);
+
+  useEffect(() => {
+    if (previousKey.current === resetKey) return;
+    previousKey.current = resetKey;
+    refresh();
+  }, [resetKey, refresh]);
 
   const value = useMemo(
-    () => ({ items, loading, failed, activeIndex, setActiveIndex, start, loadMore, retry }),
-    [items, loading, failed, activeIndex, start, loadMore, retry]
+    () => ({ items, loading, failed, activeIndex, setActiveIndex, start, loadMore, retry, refresh }),
+    [items, loading, failed, activeIndex, start, loadMore, retry, refresh]
   );
 
   return <FeedContext.Provider value={value}>{children}</FeedContext.Provider>;
