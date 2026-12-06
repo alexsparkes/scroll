@@ -212,7 +212,7 @@ function DiscoverBody({
 function DiscoverSkeleton({ label }: { label: string }) {
   return (
     <div role="status" aria-label={label} className="grid grid-cols-[minmax(0,1fr)] gap-14 lg:grid-cols-[7fr_5fr] lg:gap-16">
-      <div className="grid gap-4">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
         <div className="skeleton aspect-[4/3] w-full !rounded-[22px]" />
         <div className="skeleton h-12 w-3/4" />
         <div className="skeleton h-4 w-full" />

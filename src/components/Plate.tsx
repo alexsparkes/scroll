@@ -1,6 +1,6 @@
 import { memo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { BookOpen, Bookmark, ChevronDown, ChevronUp, Link2, Share, Shuffle, Sparkles } from "lucide-react";
+import { BookOpen, Bookmark, ChevronDown, ChevronUp, Share, Sparkles } from "lucide-react";
 import type { Article } from "../lib/wiki";
 import { initialOf, toneFor } from "../lib/tone";
 
@@ -72,7 +72,14 @@ export const Plate = memo(function Plate({
             <div className="plate-scrim" aria-hidden="true" />
 
             <div className="plate-meta">
-              <span className="plate-chip tnum">№ {index + 1}</span>
+              {whyText && whyKind === "topic" ? (
+                <span className="plate-chip plate-why">
+                  <Sparkles size={14} aria-hidden="true" />
+                  <span>{whyText}</span>
+                </span>
+              ) : (
+                <span />
+              )}
               {article.minutes > 0 && (
                 <span className="plate-chip">{t("feed.readTime", { count: article.minutes })}</span>
               )}
@@ -96,12 +103,6 @@ export const Plate = memo(function Plate({
               >
                 {article.extract}
               </p>
-              {whyText && whyKind && (
-                <p className="plate-why rise" style={{ "--d": 4 } as React.CSSProperties}>
-                  {whyKind === "topic" ? <Sparkles size={14} /> : whyKind === "link" ? <Link2 size={14} /> : <Shuffle size={14} />}
-                  <span>{whyText}</span>
-                </p>
-              )}
               {long && (
                 <button
                   type="button"

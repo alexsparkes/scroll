@@ -10,15 +10,16 @@ const MIN_PICKS = 3;
 
 export default function Welcome() {
   const { t } = useTranslation();
-  const { completeQuiz, skipQuiz } = useProfile();
+  const { completeQuiz, skipQuiz, profile } = useProfile();
+  const returning = profile.picks.length > 0;
   const [step, setStep] = useState(0); // 0 = topics, 1..n = pairs
-  const [picks, setPicks] = useState<TopicId[]>([]);
+  const [picks, setPicks] = useState<TopicId[]>(profile.picks);
   const [answers, setAnswers] = useState<(TopicId[] | null)[]>(() => PAIRS.map(() => null));
   const [images, setImages] = useState<Record<string, string>>({});
 
   useEffect(() => {
     const ctrl = new AbortController();
-    fetchTileImages(TOPICS.map((x) => x.tile), ctrl.signal)
+    fetchTileImages([...TOPICS.map((x) => x.tile), ...PAIRS.flatMap((p) => [p.img.a, p.img.b])], ctrl.signal)
       .then(setImages)
       .catch(() => {});
     return () => ctrl.abort();
@@ -52,7 +53,7 @@ export default function Welcome() {
               <span />
             )}
             <button type="button" className="btn" onClick={step === 0 ? skipQuiz : () => finish(answers)}>
-              {step === 0 ? t("welcome.skip") : t("welcome.skipRest")}
+              {step === 0 ? (returning ? t("welcome.keep") : t("welcome.skip")) : t("welcome.skipRest")}
             </button>
           </div>
           <h1 className="page-title mt-8">{pair ? t("welcome.pairsTitle") : t("welcome.title")}</h1>
@@ -115,7 +116,10 @@ export default function Welcome() {
                 style={{ background: toneFor(`${pair.id}${side}`) }}
                 onClick={() => choose(pair[side])}
               >
-                {t(`pairs.${pair.id}.${side}`)}
+                {images[pair.img[side]] && (
+                  <img src={images[pair.img[side]]} alt="" decoding="async" />
+                )}
+                <span className="pair-label">{t(`pairs.${pair.id}.${side}`)}</span>
               </button>
             ))}
           </div>

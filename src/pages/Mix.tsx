@@ -1,5 +1,7 @@
 import { useState } from "react";
+import { Link } from "react-router";
 import { useTranslation } from "react-i18next";
+import { ArrowLeft } from "lucide-react";
 import { TOPICS, type TopicId } from "../lib/topics";
 import { MAX_WEIGHT, type Mode } from "../lib/profile";
 import { useProfile } from "../state/profile";
@@ -26,6 +28,9 @@ export default function Mix() {
 
   return (
     <div className="page page-narrow">
+      <Link to="/more" className="btn mb-8">
+        <ArrowLeft size={16} aria-hidden="true" /> {t("nav.more")}
+      </Link>
       <h1 className="page-title">{t("mix.title")}</h1>
       <p className="mt-4 max-w-[56ch] font-text text-[1.1875rem] leading-relaxed text-ink-2">{t("mix.intro")}</p>
       <p className="mt-2 text-sm text-muted tnum">

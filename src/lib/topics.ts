@@ -37,12 +37,18 @@ export const topicSearch = (id: TopicId) => TOPICS.find((t) => t.id === id)!.sea
  * "This or that" rounds. Each side is a vivid article-shaped thing mapped to
  * the topics it reveals interest in. Labels live in the locale files.
  */
-export const PAIRS: { id: string; a: TopicId[]; b: TopicId[] }[] = [
-  { id: "p1", a: ["history"], b: ["space"] },
-  { id: "p2", a: ["food"], b: ["games"] },
-  { id: "p3", a: ["life"], b: ["tech"] },
-  { id: "p4", a: ["music"], b: ["maths"] },
-  { id: "p5", a: ["art"], b: ["war"] },
+export const PAIRS: {
+  id: string;
+  a: TopicId[];
+  b: TopicId[];
+  /** English Wikipedia titles whose lead image illustrates each side. */
+  img: { a: string; b: string };
+}[] = [
+  { id: "p1", a: ["history"], b: ["space"], img: { a: "Bodiam Castle", b: "Black hole" } },
+  { id: "p2", a: ["food"], b: ["games"], img: { a: "Garum", b: "Space Invaders" } },
+  { id: "p3", a: ["life"], b: ["tech"], img: { a: "Anglerfish", b: "Colossus computer" } },
+  { id: "p4", a: ["music"], b: ["maths"], img: { a: "Symphony orchestra", b: "Riemann hypothesis" } },
+  { id: "p5", a: ["art"], b: ["war"], img: { a: "Mona Lisa", b: "Battle of Hastings" } },
 ];
 
 /** Map the topic model's labels (Lift Wing / ORES) onto our 18 interests. */

@@ -151,7 +151,7 @@ export default function Search() {
         {results.status === "error" && <p className="pt-6 text-ink-2">{t("search.error")}</p>}
 
         {results.status === "done" && results.items.length === 0 && (
-          <div className="grid gap-2 pt-10">
+          <div className="grid grid-cols-[minmax(0,1fr)] gap-2 pt-10">
             <p className="font-display text-3xl">{t("search.noResults", { query: results.query })}</p>
             <p className="text-muted">{t("search.noResultsHint")}</p>
           </div>
@@ -171,7 +171,7 @@ export default function Search() {
         )}
 
         {results.status === "idle" && (
-          <div className="grid gap-12 pt-6">
+          <div className="grid grid-cols-[minmax(0,1fr)] gap-12 pt-6">
             {recent.length > 0 && (
               <section aria-labelledby="recent-h">
                 <div className="mb-3 flex items-baseline justify-between">

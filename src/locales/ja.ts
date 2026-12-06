@@ -137,6 +137,7 @@ const ja: Resources = {
     pickMore_other: "あと{{count}}つ選択",
     continue: "続ける",
     skip: "今はスキップ",
+    keep: "今の設定のままにする",
     pairsTitle: "どっち？",
     pairsSubtitle: "5つだけ。正解はありません。",
     step: "{{n}} / {{total}}",

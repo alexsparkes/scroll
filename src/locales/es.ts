@@ -137,6 +137,7 @@ const es: Resources = {
     pickMore_other: "Elige {{count}} más",
     continue: "Continuar",
     skip: "Omitir por ahora",
+    keep: "Mantener mis intereses",
     pairsTitle: "¿Esto o aquello?",
     pairsSubtitle: "Cinco rápidas. No hay respuestas incorrectas.",
     step: "{{n}} de {{total}}",

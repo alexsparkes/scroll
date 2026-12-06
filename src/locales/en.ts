@@ -146,6 +146,7 @@ const en = {
     pickMore_other: "Pick {{count}} more",
     continue: "Continue",
     skip: "Skip for now",
+    keep: "Keep my current interests",
     pairsTitle: "This or that?",
     pairsSubtitle: "Five quick ones. No wrong answers.",
     step: "{{n}} of {{total}}",
