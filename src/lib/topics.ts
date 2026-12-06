@@ -18,7 +18,7 @@ export const TOPICS = [
   { id: "words", search: "literature|linguistics", tile: "Gutenberg Bible" },
   { id: "music", search: "music", tile: "Violin" },
   { id: "screen", search: "films|television", tile: "Metropolis (1927 film)" },
-  { id: "games", search: "video-games", tile: "Pac-Man" },
+  { id: "games", search: "video-games", tile: "Tetris" },
   { id: "art", search: "visual-arts", tile: "The Starry Night" },
   { id: "faith", search: "philosophy-and-religion", tile: "Hagia Sophia" },
   { id: "sport", search: "sports", tile: "Marathon" },
@@ -45,7 +45,7 @@ export const PAIRS: {
   img: { a: string; b: string };
 }[] = [
   { id: "p1", a: ["history"], b: ["space"], img: { a: "Bodiam Castle", b: "Black hole" } },
-  { id: "p2", a: ["food"], b: ["games"], img: { a: "Garum", b: "Space Invaders" } },
+  { id: "p2", a: ["food"], b: ["games"], img: { a: "Garum", b: "Arcade cabinet" } },
   { id: "p3", a: ["life"], b: ["tech"], img: { a: "Anglerfish", b: "Colossus computer" } },
   { id: "p4", a: ["music"], b: ["maths"], img: { a: "Symphony orchestra", b: "Riemann hypothesis" } },
   { id: "p5", a: ["art"], b: ["war"], img: { a: "Mona Lisa", b: "Battle of Hastings" } },

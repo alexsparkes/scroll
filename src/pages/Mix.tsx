@@ -1,8 +1,10 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { useTranslation } from "react-i18next";
 import { ArrowLeft } from "lucide-react";
 import { TOPICS, type TopicId } from "../lib/topics";
+import { fetchTileImages } from "../lib/discovery";
+import { toneFor } from "../lib/tone";
 import type { Mode } from "../lib/profile";
 import { useProfile } from "../state/profile";
 import { useToast } from "../state/toast";
@@ -24,6 +26,15 @@ export default function Mix() {
   const [code, setCode] = useState("");
   const [bad, setBad] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  const [images, setImages] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    const ctrl = new AbortController();
+    fetchTileImages(TOPICS.map((x) => x.tile), ctrl.signal)
+      .then(setImages)
+      .catch(() => {});
+    return () => ctrl.abort();
+  }, []);
 
   const copy = async () => {
     try {
@@ -67,11 +78,14 @@ export default function Mix() {
             </h2>
             <p className="mt-1 mb-6 text-muted">{t("mix.topicsHint")}</p>
             <ul className="m-0 grid list-none gap-1 p-0">
-              {TOPICS.map(({ id }) => {
+              {TOPICS.map(({ id, tile }) => {
                 const w = profile.weights[id as TopicId];
                 const level = levelOf(w);
                 return (
                   <li key={id} className="mix-row">
+                    <span className="mix-thumb" style={{ background: toneFor(id) }} aria-hidden="true">
+                      {images[tile] && <img src={images[tile]} alt="" loading="lazy" decoding="async" />}
+                    </span>
                     <span id={`w-${id}`} className="mix-name">
                       {t(`topics.${id}`)}
                     </span>
