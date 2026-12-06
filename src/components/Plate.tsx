@@ -5,6 +5,7 @@ import type { Article } from "../lib/wiki";
 import { initialOf, toneFor } from "../lib/tone";
 import { hash } from "../lib/hash";
 import { TopicIcon } from "./TopicIcon";
+import { topicImage, useTopicImages } from "../lib/useTopicImages";
 
 /** A short, striking first sentence, used for the occasional pull-quote plate. */
 function pullQuote(extract: string): string | null {
@@ -36,13 +37,16 @@ interface PlateProps {
 /** "Because you like" plain, then the topic itself as a small chip with its icon. */
 function WhyTopic({ topic }: { topic: string }) {
   const { t } = useTranslation();
+  const img = topicImage(useTopicImages(), topic);
   const mark = "\u0001";
   const [before, after] = t("feed.why.topic", { topic: mark }).split(mark);
   return (
     <>
       {before.trim() && <span className="plate-chip">{before.trim()}</span>}
       <span className="topic-pill">
-        <TopicIcon topic={topic} size={14} aria-hidden="true" />
+        <span className="topic-dot" aria-hidden="true">
+          {img ? <img src={img} alt="" decoding="async" /> : <TopicIcon topic={topic} size={12} />}
+        </span>
         {t(`topics.${topic}`)}
       </span>
       {after?.trim() && <span className="plate-chip">{after.trim()}</span>}
@@ -149,7 +153,7 @@ export const Plate = memo(function Plate({
               )}
               <span className="flex items-center gap-3">
                 {article.minutes > 0 && (
-                  <span className="plate-chip">{t("feed.readTime", { count: article.minutes })}</span>
+                  <span className="plate-chip plate-time">{t("feed.readTime", { count: article.minutes })}</span>
                 )}
                 {canListen && active && (
                   <button

@@ -1693,7 +1693,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 4px 11px 4px 9px;
+  padding: 3px 12px 3px 3px;
   border-radius: 999px;
   background: oklch(1 0 0 / 0.16);
   backdrop-filter: blur(10px);
@@ -1701,4 +1701,29 @@
   font-weight: 700;
   text-shadow: none;
   white-space: nowrap;
+}
+
+.topic-dot {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: oklch(1 0 0 / 0.2);
+}
+.topic-dot img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.plate-chip {
+  white-space: nowrap;
+}
+/* On a narrow phone the reason matters more than the reading time. */
+@media (max-width: 520px) {
+  .plate-meta:has(.plate-why-row) .plate-time {
+    display: none;
+  }
 }
