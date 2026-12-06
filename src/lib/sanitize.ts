@@ -38,6 +38,9 @@ const REMOVE = [
   ".sistersitebox",
   ".portal",
   ".shortdescription",
+  ".hatnote",
+  ".dablink",
+  ".rellink",
   ".mw-references-wrap",
   ".reflist",
   ".refbegin",
@@ -97,8 +100,8 @@ export function prepareArticleHtml(raw: string): string {
   root.querySelectorAll("a").forEach((a) => {
     const href = a.getAttribute("href") ?? "";
     const rel = a.getAttribute("rel") ?? "";
-    if (rel.includes("mw:WikiLink") || /^\.\/[^#]/.test(href)) {
-      const target = decodeURIComponent(href.replace(/^\.\//, "").split("#")[0]).replace(/_/g, " ");
+    if (rel.includes("mw:WikiLink") || /^\.\/[^#]/.test(href) || /^\/wiki\/[^#]/.test(href)) {
+      const target = decodeURIComponent(href.replace(/^\.\//, "").replace(/^\/wiki\//, "").split("#")[0]).replace(/_/g, " ");
       if (!target || NAMESPACE.test(target)) return unwrap(a);
       a.setAttribute("data-wiki", target);
       a.setAttribute("href", "#");

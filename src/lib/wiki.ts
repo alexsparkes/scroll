@@ -292,6 +292,28 @@ export async function fetchSummary(
   };
 }
 
+/** Just the opening section, which comes back in a fraction of the time of a whole long article. */
+export async function fetchLeadHtml(lang: LangCode, title: string, signal?: AbortSignal): Promise<string> {
+  const data = await getJson<{ parse?: { text?: string } }>(
+    `https://${lang}.wikipedia.org/w/api.php?${new URLSearchParams({
+      action: "parse",
+      page: title,
+      prop: "text",
+      section: "0",
+      redirects: "1",
+      disableeditsection: "1",
+      disabletoc: "1",
+      format: "json",
+      formatversion: "2",
+      origin: "*",
+    })}`,
+    signal
+  );
+  const text = data.parse?.text;
+  if (!text) throw new WikiError("No lead section");
+  return text;
+}
+
 export async function fetchArticleHtml(
   lang: LangCode,
   title: string,

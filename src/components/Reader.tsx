@@ -9,6 +9,7 @@ import { useProfile } from "../state/profile";
 import {
   articleId,
   fetchArticleHtml,
+  fetchLeadHtml,
   fetchSummary,
   wikiUrl,
   type Article,
@@ -29,6 +30,8 @@ interface Partial {
   article?: Article;
   hero?: WikiImage;
   html?: string;
+  /** The html is only the opening section; the rest is still on its way. */
+  partial?: boolean;
   error?: boolean;
 }
 
@@ -103,11 +106,21 @@ function ReaderSheet({
     summary
       .then((s) => merge({ key, attempt, article: s.article, hero: s.hero }))
       .catch(() => undefined);
+    // The opening section arrives quickly even for huge articles: show it while the rest loads.
+    let fullDone = false;
+    fetchLeadHtml(target.lang, target.title, ctrl.signal)
+      .then((raw) => {
+        if (fullDone) return;
+        const html = prepareArticleHtml(raw);
+        if (html.trim()) merge({ key, attempt, html, partial: true });
+      })
+      .catch(() => undefined);
     Promise.all([summary, fetchArticleHtml(target.lang, target.title, ctrl.signal)])
       .then(([s, raw]) => {
+        fullDone = true;
         const html = prepareArticleHtml(raw);
         remember(key, { article: s.article, hero: s.hero, html });
-        merge({ key, attempt, article: s.article, hero: s.hero, html });
+        merge({ key, attempt, article: s.article, hero: s.hero, html, partial: false });
       })
       .catch((e: Error) => {
         if (e.name !== "AbortError") merge({ key, attempt, error: true });
@@ -118,7 +131,7 @@ function ReaderSheet({
   }, [key, attempt]);
 
   const live = result && result.key === key && result.attempt === attempt ? result : null;
-  const view: { article?: Article; hero?: WikiImage; html?: string; error?: boolean } = cached
+  const view: { article?: Article; hero?: WikiImage; html?: string; partial?: boolean; error?: boolean } = cached
     ? cached
     : (live ?? {});
   const loadingBody = !view.html && !view.error;
@@ -294,6 +307,13 @@ function ReaderSheet({
                     onClick={onBodyClick}
                     dangerouslySetInnerHTML={{ __html: view.html }}
                   />
+                  {view.partial && (
+                    <div className="prose-wiki grid gap-3 pt-2" role="status" aria-label={t("reader.loading")}>
+                      {[100, 92, 100, 70].map((w, i) => (
+                        <div key={i} className="skeleton" style={{ height: 16, width: `${w}%` }} />
+                      ))}
+                    </div>
+                  )}
                   <footer className="reader-foot">
                     <p>{t("reader.license")}</p>
                     <p className="mt-2">
