@@ -64,3 +64,5 @@ Random / Balanced / Focused dial, a retake, reset and an export/import code. The
 - **Today's five:** a short, finite session (today's featured article plus four picked from your taste) with a proper ending and a streak.
 - **Share as a picture:** the share button sends a 1080×1920 card of the plate where the browser can share files, otherwise a link.
 - Double-tap a plate to save it; read articles aloud and roll on automatically with the speaker button; share your taste as a link.
+- **Collections:** put saved articles in named lists on the Saved screen and share a list as a link; opening it offers to save the articles.
+- **Offline:** a small service worker (production builds) keeps the app shell, recently loaded articles and their pictures available without a connection.

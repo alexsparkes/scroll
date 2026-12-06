@@ -19,10 +19,13 @@ export interface SavedArticle {
   image?: WikiImage;
   savedAt: number;
   read: boolean;
+  /** Name of the collection it belongs to, if any. */
+  list?: string;
 }
 
 const KEY = "scroll.saved.v2";
 const LEGACY_KEY = "savedArticles";
+const LISTS_KEY = "scroll.lists.v1";
 
 type LegacySaved = {
   title?: string;
@@ -70,12 +73,18 @@ interface SavedContextValue {
   remove: (id: string) => void;
   restore: (item: SavedArticle) => void;
   clear: () => void;
+  /** Collections: every name in use, including empty ones. */
+  lists: string[];
+  addList: (name: string) => void;
+  deleteList: (name: string) => void;
+  setList: (id: string, list?: string) => void;
 }
 
 const SavedContext = createContext<SavedContextValue | null>(null);
 
 export function SavedProvider({ children }: { children: ReactNode }) {
   const [saved, setSaved] = useState<SavedArticle[]>(load);
+  const [extraLists, setExtraLists] = useState<string[]>(() => storage.get<string[]>(LISTS_KEY, []));
 
   const commit = useCallback((next: SavedArticle[]) => {
     storage.set(KEY, next);
@@ -144,9 +153,39 @@ export function SavedProvider({ children }: { children: ReactNode }) {
 
   const clear = useCallback(() => setSaved(commit([])), [commit]);
 
+  const lists = useMemo(
+    () => [...new Set([...extraLists, ...saved.map((a) => a.list).filter((l): l is string => !!l)])],
+    [extraLists, saved]
+  );
+  const addList = useCallback((name: string) => {
+    const n = name.trim().slice(0, 40);
+    if (!n) return;
+    setExtraLists((prev) => {
+      const next = prev.includes(n) ? prev : [...prev, n];
+      storage.set(LISTS_KEY, next);
+      return next;
+    });
+  }, []);
+  const deleteList = useCallback(
+    (name: string) => {
+      setExtraLists((prev) => {
+        const next = prev.filter((l) => l !== name);
+        storage.set(LISTS_KEY, next);
+        return next;
+      });
+      setSaved((prev) => commit(prev.map((a) => (a.list === name ? { ...a, list: undefined } : a))));
+    },
+    [commit]
+  );
+  const setList = useCallback(
+    (id: string, list?: string) =>
+      setSaved((prev) => commit(prev.map((a) => (a.id === id ? { ...a, list } : a)))),
+    [commit]
+  );
+
   const value = useMemo(
-    () => ({ saved, isSaved, toggleSave, toggleRead, remove, restore, clear }),
-    [saved, isSaved, toggleSave, toggleRead, remove, restore, clear]
+    () => ({ saved, isSaved, toggleSave, toggleRead, remove, restore, clear, lists, addList, deleteList, setList }),
+    [saved, isSaved, toggleSave, toggleRead, remove, restore, clear, lists, addList, deleteList, setList]
   );
 
   return <SavedContext.Provider value={value}>{children}</SavedContext.Provider>;

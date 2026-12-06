@@ -1548,15 +1548,13 @@
   justify-content: center;
   gap: 14px;
   max-height: none;
-  padding: 56px 24px 96px;
+  padding: 56px 28px 96px;
   overflow-y: auto;
   background: none;
 }
 @media (min-width: 1024px) {
   .quiz-body {
-    max-width: 44rem;
-    margin: 0 auto;
-    padding: 64px 0;
+    padding: 64px 48px;
   }
 }
 .quiz-q {
@@ -1671,4 +1669,27 @@
 }
 .recap {
   margin-top: 40px;
+}
+
+/* Filter chips (collections) */
+.chip {
+  min-height: 40px;
+  padding: 0 16px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  transition: background-color 160ms ease, color 160ms ease, border-color 160ms ease;
+}
+.chip[aria-pressed="true"] {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--bg);
+}
+@media (hover: hover) {
+  .chip[aria-pressed="false"]:hover {
+    background: var(--raised);
+  }
 }
