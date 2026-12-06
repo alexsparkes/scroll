@@ -1,0 +1,19 @@
+{
+  "id": "/",
+  "name": "Scroll — Wikipedia, one screen at a time",
+  "short_name": "Scroll",
+  "description": "An endless, full-screen feed of Wikipedia articles.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#16130F",
+  "theme_color": "#16130F",
+  "categories": ["education", "reference"],
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "/scroll-logo.svg", "sizes": "any", "type": "image/svg+xml" }
+  ]
+}

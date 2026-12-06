@@ -1,61 +1,49 @@
-![desktop-banner](https://github.com/user-attachments/assets/f8d181ce-f220-4665-b9f6-8913f78ae8ba)
-
 <h1 align="center">Scroll</h1>
 
-![GitHub issues](https://img.shields.io/github/issues/alexsparkes/scroll)
-![GitHub stars](https://img.shields.io/github/stars/alexsparkes/scroll?style=social)
-![GitHub commit activity](https://img.shields.io/github/commit-activity/m/alexsparkes/scroll)
-![License](https://img.shields.io/github/license/alexsparkes/scroll)
-
-<p align="center">Scroll reinvents Wikipedia discovery with an endless, TikTok-inspired feed. Swipe to uncover the world’s knowledge, one scroll at a time.</p>
+<p align="center">Wikipedia, one screen at a time. An endless full-screen feed of articles: swipe, save, read.</p>
 
 <p align="center"><a href="https://scroll.alexspark.es">scroll.alexspark.es</a></p>
 
-<div align="center">
-<a href="https://www.producthunt.com/posts/scroll-3?embed=true&utm_source=badge-featured&utm_medium=badge&utm_souce=badge-scroll&#0045;3" target="_blank"><img src="https://api.producthunt.com/widgets/embed-image/v1/featured.svg?post_id=864320&theme=light&t=1739214702904" alt="Scroll - Scroll&#0032;Through&#0032;Knowledge&#0044;&#0032;TikTok&#0032;Style&#0046; | Product Hunt" style="width: 250px; height: 54px; margin: 0 auto;" width="250" height="54" /></a>
-</div>
+![GitHub issues](https://img.shields.io/github/issues/alexsparkes/scroll)
+![GitHub stars](https://img.shields.io/github/stars/alexsparkes/scroll?style=social)
+![License](https://img.shields.io/github/license/alexsparkes/scroll)
 
-## 💡 Inspiration
+## What it does
 
-[The Tweet](https://x.com/tylerangert/status/1886560290864533983)
-[TikTok](https://www.tiktok.com/foryou)
+- **Feed**: random Wikipedia articles, one per screen, snap-scrolled. Save, share or read each one. Desktop: `J`/`K` or arrows to move, `S` to save, `Enter` to read.
+- **Reader**: the full article in a sheet over the feed, so you never lose your place. Follow links from article to article; the back arrow walks the trail.
+- **Discover**: today's featured article, most read, on this day and picture of the day, straight from Wikimedia's feed API.
+- **Search**: instant Wikipedia search with recent queries and what the world is reading right now.
+- **Saved**: a reading list with read/unread, undo, stored only on your device.
+- **Seven languages** (en, es, fr, de, pt, it, ja): the UI language is also the Wikipedia edition the content comes from.
+- Light and dark themes, installable as a PWA, respects reduced motion.
 
-## ⭐ Features
+## Develop
 
-- **Infinite Home Feed** Enjoy a continuous stream of Wikipedia content.
-- **Save Articles** Save interesting articles to read later.
-- **Discover Page** Get featured articles and trending topics powered by Wikipedia’s API.
+```sh
+bun install
+bun run dev      # http://localhost:5173
+bun run build    # sitemap + typecheck + production build
+bun run lint
+```
 
-## 🔧 Installation
+React 19, Vite 8, Tailwind 4, React Router 8, i18next. No backend: everything comes from Wikipedia's public APIs and `localStorage`.
 
-1. **Clone the repository:**
+### Layout
 
-   ```sh
-   git clone https://github.com/alexsparkes/scroll.git
-   ```
+```
+src/
+  lib/       Wikipedia client, article sanitizer, share, tone, storage helpers
+  state/     feed, saved, theme, toast, reader (URL-driven) providers
+  pages/     Feed, Discover, Search, Saved, More
+  components Plate (feed card), Reader sheet, Nav, ArticleRow, ...
+  locales/   one typed file per language (en is the source of truth)
+PRODUCT.md   what the product is and must stay
+DESIGN.md    the visual system
+```
 
-1. **Install Dependencies:**
+## License
 
-   ```sh
-   bun install
-   ```
+MIT. Article text and images come from Wikipedia and Wikimedia Commons under CC BY-SA and the licenses on each file page. Wikipedia is a trademark of the Wikimedia Foundation, which is not affiliated with this project.
 
-1. **Run the development server:**
-
-   ```sh
-   bun run dev
-   ```
-
-1. **Build for production:**
-
-   ```sh
-   bun run build
-   ```
-
-## 📜 License
-
-This project is licensed under the MIT License. See the LICENSE file for details.
-
-## 🙏 Credits
-
-Created by [Alex Sparkes](https://alexspark.es). Special thanks to the Wikipedia API for making this project possible.
+Created by [Alex Sparkes](https://alexspark.es).

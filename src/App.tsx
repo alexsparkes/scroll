@@ -1,138 +1,76 @@
-import { Suspense } from "react";
-import { BrowserRouter, Routes, Route } from "react-router-dom";
-import { I18nextProvider } from "react-i18next";
-import i18n from "./i18n";
-import HomeFeed from "./pages/HomeFeed";
-import SavedArticles from "./pages/SavedArticles";
-import { ArticleProvider, useArticle } from "./context/ArticleContext";
-import BottomNav from "./components/BottomNavbar";
-import ErrorBoundary from "./components/ErrorBoundary";
-import { TopicProvider } from "./context/TopicContext";
-import Discover from "./pages/Discover";
-import More from "./pages/More";
-import Search from "./pages/Search";
-import SideNavbar from "./components/SideNavbar";
+import { Suspense, lazy, useEffect } from "react";
+import { BrowserRouter, Route, Routes, useLocation } from "react-router";
+import { useTranslation } from "react-i18next";
+import { ErrorBoundary } from "./components/ErrorBoundary";
+import { Nav } from "./components/Nav";
+import { Reader } from "./components/Reader";
+import { useReader } from "./state/reader";
+import { FeedProvider } from "./state/feed";
+import { SavedProvider } from "./state/saved";
+import { ThemeProvider } from "./state/theme";
+import { ToastProvider } from "./state/toast";
+import Feed from "./pages/Feed";
 
-function HomeFeedContainer() {
-  const {
-    articles,
-    handleScroll,
-    expandedIndices,
-    toggleExpand,
-    extractThreshold,
-    savedArticles,
-    handleSaveArticle,
-    reset, // Add this line
-  } = useArticle();
+const Discover = lazy(() => import("./pages/Discover"));
+const Search = lazy(() => import("./pages/Search"));
+const Saved = lazy(() => import("./pages/Saved"));
+const More = lazy(() => import("./pages/More"));
+const NotFound = lazy(() => import("./pages/NotFound"));
 
-  return (
-    <HomeFeed
-      articles={articles}
-      handleScroll={handleScroll}
-      expandedIndices={expandedIndices}
-      toggleExpand={toggleExpand}
-      extractThreshold={extractThreshold}
-      savedArticles={savedArticles}
-      handleSaveArticle={handleSaveArticle}
-      reset={reset} // Add this line
-    />
-  );
+function ScrollToTop() {
+  const { pathname } = useLocation();
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [pathname]);
+  return null;
 }
 
-function SavedArticlesContainer() {
-  const {
-    savedArticles,
-    extractThreshold,
-    handleSaveArticle,
-    handleToggleReadArticle,
-  } = useArticle();
+function Shell() {
+  const { t } = useTranslation();
+  const { current } = useReader();
+  const { pathname } = useLocation();
 
   return (
-    <SavedArticles
-      savedArticles={savedArticles}
-      extractThreshold={extractThreshold}
-      handleSaveArticle={handleSaveArticle}
-      handleToggleReadArticle={handleToggleReadArticle}
-    />
-  );
-}
-
-function SearchContainer() {
-  const { savedArticles, handleSaveArticle } = useArticle();
-
-  return (
-    <Search
-      savedArticles={savedArticles}
-      handleSaveArticle={handleSaveArticle}
-    />
-  );
-}
-
-function App() {
-  return (
-    <I18nextProvider i18n={i18n}>
-      <ArticleProvider>
-        <TopicProvider>
-          <BrowserRouter>
-            <div className="relative min-h-screen">
-              <SideNavbar />
+    <>
+      {/* Everything behind the reader sheet is inert while it is open. */}
+      <div inert={!!current}>
+        <a href="#main" className="skip-link">
+          {t("a11y.skip")}
+        </a>
+        <Nav />
+        <main id="main" className="shell-main" tabIndex={-1}>
+          <ErrorBoundary key={pathname}>
+            <Suspense fallback={null}>
               <Routes>
-                <Route
-                  path="/"
-                  element={
-                    <ErrorBoundary>
-                      <Suspense
-                        fallback={
-                          <div className="h-screen w-screen text-xl p-4 text-center text-white">
-                            Loading...
-                          </div>
-                        }
-                      >
-                        <HomeFeedContainer />
-                      </Suspense>
-                    </ErrorBoundary>
-                  }
-                />
-                <Route
-                  path="/discover"
-                  element={
-                    <ErrorBoundary>
-                      <Discover />
-                    </ErrorBoundary>
-                  }
-                />
-                <Route
-                  path="/saved"
-                  element={
-                    <ErrorBoundary>
-                      <SavedArticlesContainer />
-                    </ErrorBoundary>
-                  }
-                />
-                <Route
-                  path="/more"
-                  element={
-                    <ErrorBoundary>
-                      <More />
-                    </ErrorBoundary>
-                  }
-                />
-                <Route
-                  path="/search"
-                  element={
-                    <ErrorBoundary>
-                      <SearchContainer />
-                    </ErrorBoundary>
-                  }
-                />
+                <Route path="/" element={<Feed />} />
+                <Route path="/discover" element={<Discover />} />
+                <Route path="/search" element={<Search />} />
+                <Route path="/saved" element={<Saved />} />
+                <Route path="/more" element={<More />} />
+                <Route path="*" element={<NotFound />} />
               </Routes>
-              <BottomNav />
-            </div>
-          </BrowserRouter>
-        </TopicProvider>
-      </ArticleProvider>
-    </I18nextProvider>
+            </Suspense>
+          </ErrorBoundary>
+        </main>
+      </div>
+      <Reader />
+    </>
   );
 }
 
-export default App;
+export default function App() {
+  return (
+    <ThemeProvider>
+      <ToastProvider>
+        <SavedProvider>
+          <BrowserRouter>
+            <FeedProvider>
+              <ScrollToTop />
+              <Shell />
+            </FeedProvider>
+          </BrowserRouter>
+        </SavedProvider>
+      </ToastProvider>
+    </ThemeProvider>
+  );
+}

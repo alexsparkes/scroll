@@ -1,52 +1,67 @@
-<!DOCTYPE html>
-<html lang="en">
+<!doctype html>
+<html lang="en" data-theme="dark">
   <head>
     <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Scroll — Wikipedia, one screen at a time</title>
     <meta
       name="description"
-      content="Scroll is a scrollable Wikipedia by Alex Sparkes that offers a seamless and engaging way to explore knowledge."
-    />
-    <meta
-      name="keywords"
-      content="Scroll, scrollable Wikipedia, Alex Sparkes, knowledge, articles, information"
+      content="Scroll turns Wikipedia into an endless full-screen feed. Swipe through the world’s knowledge, save what catches your eye, read without leaving."
     />
     <meta name="author" content="Alex Sparkes" />
+
     <link rel="icon" type="image/svg+xml" href="/scroll-logo.svg" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <meta name="theme-color" content="#16130F" />
+    <meta name="color-scheme" content="dark light" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Scroll" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
 
-    <!-- Theme color for supported browsers -->
-    <meta name="theme-color" content="#341F97" />
-    <!-- Fallback meta tags for additional browser support -->
-    <meta name="msapplication-navbutton-color" content="#341F97" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="#341F97" />
-
-    <!-- Open Graph meta tags -->
-    <meta property="og:title" content="Scroll" />
+    <meta property="og:site_name" content="Scroll" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Scroll — Wikipedia, one screen at a time" />
     <meta
       property="og:description"
-      content="Scroll reinvents Wikipedia discovery with an endless, TikTok-inspired feed. Swipe to uncover the world’s knowledge, one scroll at a time."
+      content="An endless full-screen feed of Wikipedia articles. Swipe, save, read."
     />
-    <meta property="og:image" content="/scroll-og.png" />
-    <meta property="og:type" content="website" />
-
-    <!-- Twitter Card meta tags -->
+    <meta property="og:url" content="https://scroll.alexspark.es/" />
+    <meta property="og:image" content="https://scroll.alexspark.es/scroll-og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="Scroll" />
+    <meta name="twitter:title" content="Scroll — Wikipedia, one screen at a time" />
     <meta
       name="twitter:description"
-      content="Scroll reinvents Wikipedia discovery with an endless, TikTok-inspired feed. Swipe to uncover the world’s knowledge, one scroll at a time."
+      content="An endless full-screen feed of Wikipedia articles. Swipe, save, read."
     />
-    <meta name="twitter:image" content="/scroll-og.png" />
+    <meta name="twitter:image" content="https://scroll.alexspark.es/scroll-og.png" />
 
-    <!-- Import manifest -->
-    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="preconnect" href="https://upload.wikimedia.org" crossorigin />
+    <link rel="dns-prefetch" href="https://en.wikipedia.org" />
 
-    <link href="/dist/styles.css" rel="stylesheet" />
-    <title>Scroll</title>
+    <!-- Resolve the theme before first paint so there is no flash. -->
+    <script>
+      (function () {
+        try {
+          var pref = localStorage.getItem("scroll.theme");
+          var light = window.matchMedia("(prefers-color-scheme: light)").matches;
+          var theme = pref === "light" || pref === "dark" ? pref : light ? "light" : "dark";
+          var root = document.documentElement;
+          root.setAttribute("data-theme", theme);
+          root.style.colorScheme = theme;
+          document
+            .querySelector('meta[name="theme-color"]')
+            .setAttribute("content", theme === "light" ? "#F4EFE4" : "#16130F");
+        } catch (e) {}
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>
+    <noscript>Scroll needs JavaScript to show Wikipedia’s articles.</noscript>
     <script type="module" src="/src/main.tsx"></script>
     <script
       defer

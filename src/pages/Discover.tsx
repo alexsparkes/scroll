@@ -1,70 +1,230 @@
-import { useState } from "react";
+import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import { FaWikipediaW } from "react-icons/fa";
-import { useMainPageContent } from "../hooks/useMainPageContent";
+import { ArrowUpRight, WifiOff } from "lucide-react";
+import { useFeatured } from "../lib/useFeatured";
+import { useLang } from "../lib/useLang";
+import {
+  isArticleTitle,
+  pageToArticle,
+  resizeThumb,
+  type Article,
+  type FeedPage,
+  type LangCode,
+} from "../lib/wiki";
+import { useReader } from "../state/reader";
+import { Thumb } from "../components/Thumb";
 
 export default function Discover() {
   const { t } = useTranslation();
-  const { featuredArticle, loading } = useMainPageContent();
-  const [isExpanded, setIsExpanded] = useState(false);
-  const extractThreshold = 150;
+  const lang = useLang();
+  const { state, retry } = useFeatured();
 
-  // Calculate displayed extract
-  const displayedExtract =
-    featuredArticle &&
-    featuredArticle.extract.length > extractThreshold &&
-    !isExpanded
-      ? featuredArticle.extract.slice(0, extractThreshold) + "..."
-      : featuredArticle?.extract;
+  const today = useMemo(
+    () =>
+      new Intl.DateTimeFormat(lang, { weekday: "long", month: "long", day: "numeric" }).format(new Date()),
+    [lang]
+  );
 
   return (
-    <div className="lg:ml-[250px] min-h-screen bg-black text-white pb-[85px] mx-auto bg-gradient-to-b from-[#341F97]/25 to-transparent">
-      <div className="p-4">
-        <h1 className="text-5xl font-serif font-semibold text-white flex flex-col pt-10 pb-7">
-          {t("discover.title")}
-        </h1>
+    <div className="page">
+      <header className="mb-10 lg:mb-14">
+        <h1 className="page-title">{t("discover.title")}</h1>
+        <p className="mt-3 text-lg text-muted first-letter:uppercase">{today}</p>
+      </header>
 
-        {/* Featured Article Section */}
-        <section className="mb-8 lg:w-[575px]">
-          {loading ? (
-            <div className="text-center">{t("discover.loading")}</div>
-          ) : (
-            <div className="lg:w-[575px] relative bg-neutral-800/50 backdrop-blur-lg rounded-xl border border-white/10 shadow-md hover:shadow-lg transition transform hover:scale-105 lg:hover:scale-100 lg:hover:bg-neutral-700 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2">
-              <div className="absolute top-3 right-3">
-                <div className="rounded-lg px-5 py-2 bg-neutral-900/70 backdrop-blur-lg text-white text-xs font-bold flex flex-row gap-2 items-center">
-                  <FaWikipediaW />
-                  {t("discover.featuredBadge")}
-                </div>
-              </div>
-              {featuredArticle?.thumbnail && (
-                <img
-                  src={featuredArticle.thumbnail}
-                  alt={featuredArticle.title}
-                  className="w-full h-48 object-cover rounded-t-xl"
-                />
+      {state.status === "loading" && <DiscoverSkeleton label={t("a11y.loading")} />}
+
+      {state.status === "error" && (
+        <div className="grid max-w-md gap-4 py-10">
+          <WifiOff size={32} className="text-muted" />
+          <h2 className="section-title">{t("discover.errorTitle")}</h2>
+          <p className="text-muted">{t("discover.errorBody")}</p>
+          <div>
+            <button type="button" className="btn btn-primary" onClick={retry}>
+              {t("discover.retry")}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {state.status === "ready" && <DiscoverBody {...state.data} />}
+    </div>
+  );
+}
+
+function DiscoverBody({
+  feed,
+  lang,
+  usedFallback,
+}: {
+  feed: import("../lib/wiki").FeedResponse;
+  lang: LangCode;
+  usedFallback: boolean;
+}) {
+  const { t } = useTranslation();
+  const { open } = useReader();
+  const nf = useMemo(() => new Intl.NumberFormat(lang, { notation: "compact", maximumFractionDigits: 1 }), [lang]);
+
+  const featured = feed.tfa ? pageToArticle(feed.tfa, lang) : null;
+  const mostRead = (feed.mostread?.articles ?? []).filter((p) => isArticleTitle(p.title)).slice(0, 10);
+  const events = (feed.onthisday ?? []).filter((e) => e.pages?.length).slice(0, 6);
+  const picture = feed.image;
+  const pictureSrc = picture?.thumbnail?.source ? resizeThumb(picture.thumbnail.source, 1100) : undefined;
+
+  const openPage = (p: FeedPage) => {
+    const a = pageToArticle(p, lang);
+    open({ lang: a.lang, title: a.title });
+  };
+
+  return (
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-16">
+      {usedFallback && (
+        <p className="max-w-[60ch] rounded-xl border border-line bg-surface px-4 py-3 text-sm text-ink-2">
+          {t("discover.fallbackNote")}
+        </p>
+      )}
+
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-14 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:gap-16">
+        {featured && (
+          <section aria-labelledby="featured-h">
+            <h2 id="featured-h" className="mb-5 text-sm font-bold tracking-wide text-accent-ink">
+              {t("discover.featured")}
+            </h2>
+            <button
+              type="button"
+              className="group block w-full text-left"
+              onClick={() => open({ lang: featured.lang, title: featured.title })}
+            >
+              {featured.image && (
+                <span className="mb-6 block overflow-hidden rounded-[22px] bg-raised">
+                  <img
+                    src={resizeThumb(featured.image.src, 960)}
+                    alt=""
+                    className="aspect-[4/3] w-full object-cover transition-transform duration-700 ease-out group-hover:scale-[1.025] motion-reduce:transition-none"
+                    fetchPriority="high"
+                  />
+                </span>
               )}
-              <div className="p-4">
-                <h3 className="font-bold text-3xl mb-2 font-serif">
-                  {featuredArticle.title}
-                </h3>
-                <p className="text-neutral-300">{displayedExtract}</p>
-                {featuredArticle &&
-                  featuredArticle.extract.length > extractThreshold && (
+              <span className="block font-display text-[2.75rem] leading-[1.02] tracking-tight text-balance lg:text-[3.5rem]">
+                {featured.title}
+              </span>
+              {featured.description && (
+                <span className="mt-2 block text-lg text-muted">{featured.description}</span>
+              )}
+              {featured.extract && (
+                <span className="mt-4 line-clamp-5 block max-w-[62ch] font-text text-[1.1875rem] leading-relaxed text-ink-2">
+                  {featured.extract}
+                </span>
+              )}
+              <span className="btn btn-primary mt-6">
+                {t("discover.readArticle")}
+                <ArrowUpRight size={18} />
+              </span>
+            </button>
+          </section>
+        )}
+
+        {mostRead.length > 0 && (
+          <section aria-labelledby="mostread-h">
+            <h2 id="mostread-h" className="section-title">
+              {t("discover.mostRead")}
+            </h2>
+            <p className="mt-1 mb-4 text-muted">{t("discover.mostReadHint")}</p>
+            <ol className="m-0 list-none p-0">
+              {mostRead.map((p, i) => {
+                const a = pageToArticle(p, lang);
+                return (
+                  <li key={p.title} className="border-b border-line">
                     <button
                       type="button"
-                      onClick={() => setIsExpanded((prev) => !prev)}
-                      className="text-blue-400 underline mt-2"
+                      className="row-open w-full items-center !py-4"
+                      onClick={() => openPage(p)}
                     >
-                      {isExpanded
-                        ? t("discover.seeLess")
-                        : t("discover.seeMore")}
+                      <span className="w-9 flex-none text-center font-display text-[2rem] leading-none text-muted tnum">
+                        {i + 1}
+                      </span>
+                      <Thumb article={a} size={52} />
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate font-display text-[1.375rem] leading-tight">{a.title}</span>
+                        <span className="block truncate text-sm text-muted">
+                          {a.description ?? ""}
+                          {p.views ? (a.description ? " · " : "") + t("discover.views", { value: nf.format(p.views) }) : ""}
+                        </span>
+                      </span>
                     </button>
-                  )}
-              </div>
-            </div>
-          )}
+                  </li>
+                );
+              })}
+            </ol>
+          </section>
+        )}
+      </div>
+
+      {events.length > 0 && (
+        <section aria-labelledby="otd-h">
+          <h2 id="otd-h" className="section-title mb-6">
+            {t("discover.onThisDay")}
+          </h2>
+          <ul className="m-0 grid list-none grid-cols-[minmax(0,1fr)] gap-x-14 p-0 lg:grid-cols-2">
+            {events.map((e, i) => {
+              const page = e.pages[0];
+              return (
+                <li key={i} className="border-t border-line py-5">
+                  <button type="button" className="row-open w-full" onClick={() => openPage(page)}>
+                    <span className="w-[4.5rem] flex-none font-display text-[2rem] leading-none text-accent-ink tnum">
+                      {e.year ?? ""}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block font-text text-[1.0625rem] leading-snug text-ink-2">{e.text}</span>
+                      <span className="mt-1 block text-sm font-semibold text-muted">{pageToArticle(page, lang).title}</span>
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
         </section>
+      )}
+
+      {picture && pictureSrc && (
+        <section aria-labelledby="potd-h">
+          <h2 id="potd-h" className="section-title mb-6">
+            {t("discover.picture")}
+          </h2>
+          <figure className="m-0 grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] lg:items-end lg:gap-10">
+            <img
+              src={pictureSrc}
+              alt={picture.description?.text ?? picture.title}
+              loading="lazy"
+              className="max-h-[70dvh] w-full rounded-[22px] bg-raised object-cover"
+            />
+            <figcaption className="max-w-[42ch] text-[0.9375rem] leading-relaxed text-muted">
+              {picture.description?.text}
+              {picture.artist?.text && <span className="mt-2 block text-ink-2">{picture.artist.text}</span>}
+            </figcaption>
+          </figure>
+        </section>
+      )}
+    </div>
+  );
+}
+
+function DiscoverSkeleton({ label }: { label: string }) {
+  return (
+    <div role="status" aria-label={label} className="grid grid-cols-[minmax(0,1fr)] gap-14 lg:grid-cols-[7fr_5fr] lg:gap-16">
+      <div className="grid gap-4">
+        <div className="skeleton aspect-[4/3] w-full !rounded-[22px]" />
+        <div className="skeleton h-12 w-3/4" />
+        <div className="skeleton h-4 w-full" />
+        <div className="skeleton h-4 w-5/6" />
+      </div>
+      <div className="grid content-start gap-5">
+        {Array.from({ length: 6 }, (_, i) => (
+          <div key={i} className="skeleton h-14 w-full" />
+        ))}
       </div>
     </div>
   );
 }
+
+export type { Article };

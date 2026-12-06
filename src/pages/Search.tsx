@@ -1,216 +1,235 @@
-import { useState, useRef, useEffect } from "react";
-import { FaSearch, FaBookmark } from "react-icons/fa";
-import { GoArrowUpRight } from "react-icons/go";
-import { useSearch } from "../hooks/useSearch";
-import { Article } from "../hooks/useArticleFeed";
-import { useMainPageContent } from "../hooks/useMainPageContent";
-import ArticleCard from "../components/ArticleCard";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Search as SearchIcon, X } from "lucide-react";
+import { fetchSearch, isArticleTitle, pageToArticle, type Article } from "../lib/wiki";
+import { useLang } from "../lib/useLang";
+import { useFeatured } from "../lib/useFeatured";
+import { storage } from "../lib/storage";
+import { ArticleRow } from "../components/ArticleRow";
+import { Thumb } from "../components/Thumb";
+import { useReader } from "../state/reader";
 
-interface SearchProps {
-  savedArticles: (Article & { read?: boolean })[];
-  handleSaveArticle: (article: Article) => void;
+const RECENT_KEY = "scroll.recent";
+
+type Results =
+  | { status: "idle" }
+  | { status: "loading" }
+  | { status: "error" }
+  | { status: "done"; query: string; items: Article[] };
+
+interface Outcome {
+  query: string;
+  items?: Article[];
 }
 
-interface SearchResult {
-  title: string;
-  snippet?: string;
-  description?: string;
-  thumbnail?: {
-    source: string;
-    width: number;
-    height: number;
-  };
-  pageid: number;
-}
-const searchResultToArticle = (result: SearchResult): Article => ({
-  title: result.title,
-  extract: result.snippet || result.description || "", // Use snippet as extract
-  thumbnail: result.thumbnail,
-});
-
-export default function Search({
-  savedArticles,
-  handleSaveArticle,
-}: SearchProps) {
+export default function Search() {
   const { t } = useTranslation();
+  const lang = useLang();
+  const { open } = useReader();
   const [query, setQuery] = useState("");
-  const { searchResults, searchLoading, searchError } = useSearch(query);
-  const searchInputRef = useRef<HTMLInputElement>(null);
-  const {
-    inTheNews,
-    loading: trendingLoading,
-    error: trendingError,
-  } = useMainPageContent();
+  const [outcome, setOutcome] = useState<Outcome | null>(null);
+  const [recent, setRecent] = useState<string[]>(() => storage.get<string[]>(RECENT_KEY, []));
+  const input = useRef<HTMLInputElement>(null);
+  const { state: featured } = useFeatured();
 
+  // Desktop: focus on arrival and on "/". Phones: don't throw the keyboard up.
   useEffect(() => {
-    searchInputRef.current?.focus();
-  }, []);
-
-  // Listen for navigation events
-  useEffect(() => {
-    const handleNavClick = (e: MouseEvent) => {
-      const target = e.target as HTMLElement;
-      // Check if the click was on the search nav item or its children
-      if (target.closest('a[href="/search"]')) {
-        // Small delay to ensure the focus works after navigation
-        setTimeout(() => {
-          searchInputRef.current?.focus();
-        }, 100);
-      }
-    };
-
-    document.addEventListener("click", handleNavClick);
-    return () => document.removeEventListener("click", handleNavClick);
-  }, []);
-
-  const isArticleSaved = (title: string) => {
-    return savedArticles.some((saved) => saved.title === title);
-  };
-
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    // Dismiss keyboard by removing focus from input
-    (document.activeElement as HTMLElement)?.blur();
-  };
-
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === "Enter") {
+    if (window.matchMedia("(pointer: fine)").matches) input.current?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "/" || e.metaKey || e.ctrlKey) return;
+      if ((e.target as HTMLElement).closest("input, textarea")) return;
       e.preventDefault();
-      (e.target as HTMLElement).blur();
-    }
+      input.current?.focus();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  // Debounced, cancellable search: a slow answer can never overwrite a newer one.
+  const q = query.trim();
+  useEffect(() => {
+    if (!q) return;
+    const ctrl = new AbortController();
+    const timer = window.setTimeout(() => {
+      fetchSearch(lang, q, ctrl.signal)
+        .then((items) => setOutcome({ query: q, items }))
+        .catch((e: Error) => {
+          if (e.name !== "AbortError") setOutcome({ query: q });
+        });
+    }, 320);
+    return () => {
+      window.clearTimeout(timer);
+      ctrl.abort();
+    };
+  }, [q, lang]);
+
+  // Idle with no query; otherwise whatever the latest answer is (dimmed while stale).
+  const stale = !!outcome && outcome.query !== q;
+  const results: Results = !q
+    ? { status: "idle" }
+    : !outcome
+      ? { status: "loading" }
+      : outcome.items
+        ? { status: "done", query: outcome.query, items: outcome.items }
+        : { status: "error" };
+
+  const remember = (term: string) => {
+    const q = term.trim();
+    if (!q) return;
+    const next = [q, ...recent.filter((r) => r.toLowerCase() !== q.toLowerCase())].slice(0, 8);
+    setRecent(next);
+    storage.set(RECENT_KEY, next);
   };
+
+  const trending =
+    featured.status === "ready"
+      ? (featured.data.feed.mostread?.articles ?? []).filter((p) => isArticleTitle(p.title)).slice(0, 8)
+      : [];
 
   return (
-    <div className="min-h-screen pb-20 lg:ml-[250px] mx-auto bg-gradient-to-b from-[#341F97]/25 to-transparent">
-      <div className="p-4 sticky top-0 backdrop-blur-lg z-10 lg:w-[575px]">
-        <h1 className="text-5xl font-serif font-semibold text-white flex flex-col pt-10 pb-5">
-          {t("search.title")}
-        </h1>
-        <form onSubmit={handleSubmit} className="relative">
+    <div className="page page-narrow !pt-0">
+      <div className="sticky top-0 z-10 -mx-5 bg-bg px-5 pt-[calc(env(safe-area-inset-top)+28px)] pb-4 lg:-mx-12 lg:px-12 lg:pt-16">
+        <h1 className="page-title mb-6">{t("search.title")}</h1>
+        <form
+          role="search"
+          onSubmit={(e) => {
+            e.preventDefault();
+            remember(query);
+            input.current?.blur();
+          }}
+          className="relative"
+        >
+          <SearchIcon
+            size={22}
+            className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-muted"
+            aria-hidden="true"
+          />
           <input
-            ref={searchInputRef}
+            ref={input}
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            onKeyDown={handleKeyDown}
             placeholder={t("search.placeholder")}
+            aria-label={t("search.placeholder")}
             enterKeyHint="search"
-            className="w-full p-4 pr-12 rounded-xl bg-neutral-800/50 border border-white/10 text-white placeholder:text-neutral-400 focus:outline-none focus:ring-2 focus:ring-[#341F97] [&::-webkit-search-cancel-button]:appearance-none [&::-webkit-search-cancel-button]:h-5 [&::-webkit-search-cancel-button]:w-5 [&::-webkit-search-cancel-button]:bg-[url('data:image/svg+xml;charset=utf-8,%3Csvg%20fill%3D%22%23ffffff%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20d%3D%22M19%206.41L17.59%205%2012%2010.59%206.41%205%205%206.41%2010.59%2012%205%2017.59%206.41%2019%2012%2013.41%2017.59%2019%2019%2017.59%2013.41%2012z%22%2F%3E%3C%2Fsvg%3E')] [&::-webkit-search-cancel-button]:bg-contain"
+            autoComplete="off"
+            autoCorrect="off"
+            spellCheck={false}
+            className="h-14 w-full rounded-2xl border border-line bg-surface pr-12 pl-12 text-lg text-ink placeholder:text-muted focus:border-accent focus:outline-none focus-visible:outline-none"
           />
-          <FaSearch
-            className="absolute right-4 top-1/2 transform -translate-y-1/2 text-neutral-400"
-            size={20}
-          />
+          {query && (
+            <button
+              type="button"
+              className="icon-btn absolute top-1/2 right-1.5 -translate-y-1/2"
+              aria-label={t("search.clear")}
+              onClick={() => {
+                setQuery("");
+                input.current?.focus();
+              }}
+            >
+              <X size={20} />
+            </button>
+          )}
         </form>
       </div>
 
-      <div className="px-4">
-        {searchError && <div className="text-red-500 p-4">{searchError}</div>}
-
-        {query ? (
-          searchLoading ? (
-            <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3">
-              {[1, 2, 3, 4, 5].map((i) => (
-                <div key={i} className="animate-pulse">
-                  <div className="h-48 bg-neutral-800 rounded-xl mb-4" />
-                  <div className="h-6 bg-neutral-800 rounded w-3/4 mb-2" />
-                  <div className="h-4 bg-neutral-800 rounded w-1/2" />
+      <div aria-live="polite" aria-busy={stale} className={`pt-2 transition-opacity duration-200 ${stale ? "opacity-50" : ""}`}>
+        {results.status === "loading" && (
+          <div role="status" aria-label={t("search.searching")} className="grid gap-5 pt-4">
+            {Array.from({ length: 5 }, (_, i) => (
+              <div key={i} className="flex gap-4">
+                <div className="skeleton h-[84px] w-[84px] flex-none !rounded-xl" />
+                <div className="grid flex-1 content-center gap-2.5">
+                  <div className="skeleton h-6 w-3/5" />
+                  <div className="skeleton h-4 w-4/5" />
                 </div>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {results.status === "error" && <p className="pt-6 text-ink-2">{t("search.error")}</p>}
+
+        {results.status === "done" && results.items.length === 0 && (
+          <div className="grid gap-2 pt-10">
+            <p className="font-display text-3xl">{t("search.noResults", { query: results.query })}</p>
+            <p className="text-muted">{t("search.noResultsHint")}</p>
+          </div>
+        )}
+
+        {results.status === "done" && results.items.length > 0 && (
+          <>
+            <p className="pt-2 pb-1 text-sm font-semibold text-muted">
+              {t("search.results", { count: results.items.length })}
+            </p>
+            <ul className="m-0 list-none p-0" onClickCapture={() => remember(results.query)}>
+              {results.items.map((a) => (
+                <ArticleRow key={a.id} article={a} />
               ))}
-            </div>
-          ) : searchResults.length > 0 ? (
-            <>
-              <div className="text-neutral-400 font-semibold mb-2">
-                {t("search.resultsFound", { count: searchResults.length })}
-              </div>
-              <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3">
-                {searchResults.map((result) => (
-                  <ArticleCard
-                    key={result.pageid}
-                    title={result.title}
-                    snippet={result.description || result.snippet}
-                    thumbnail={result.thumbnail}
-                    onClick={() =>
-                      window.open(
-                        `https://en.wikipedia.org/wiki/${encodeURIComponent(
-                          result.title
-                        )}`,
-                        "_blank"
-                      )
-                    }
-                    actions={
-                      <button
-                        type="button"
-                        title={
-                          isArticleSaved(result.title)
-                            ? t("search.removeFromSaved")
-                            : t("search.saveArticle")
-                        }
-                        aria-label={t("search.saveArticleLabel", {
-                          action: isArticleSaved(result.title)
-                            ? t("search.removeFromSaved")
-                            : t("search.saveArticle"),
-                          title: result.title,
-                        })}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleSaveArticle(searchResultToArticle(result));
-                        }}
-                        className="absolute top-2 right-2 p-1 bg-black bg-opacity-50 rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2"
-                      >
-                        <FaBookmark
-                          size={20}
-                          className={
-                            isArticleSaved(result.title)
-                              ? "text-yellow-500"
-                              : "text-white"
-                          }
-                        />
+            </ul>
+          </>
+        )}
+
+        {results.status === "idle" && (
+          <div className="grid gap-12 pt-6">
+            {recent.length > 0 && (
+              <section aria-labelledby="recent-h">
+                <div className="mb-3 flex items-baseline justify-between">
+                  <h2 id="recent-h" className="section-title">
+                    {t("search.recent")}
+                  </h2>
+                  <button
+                    type="button"
+                    className="py-2 text-sm font-semibold text-muted underline underline-offset-4"
+                    onClick={() => {
+                      setRecent([]);
+                      storage.remove(RECENT_KEY);
+                    }}
+                  >
+                    {t("search.clearRecent")}
+                  </button>
+                </div>
+                <ul className="m-0 flex list-none flex-wrap gap-2 p-0">
+                  {recent.map((r) => (
+                    <li key={r}>
+                      <button type="button" className="btn !min-h-10" onClick={() => setQuery(r)}>
+                        {r}
                       </button>
-                    }
-                  />
-                ))}
-              </div>
-            </>
-          ) : (
-            <div className="text-center p-8 text-neutral-400">
-              {t("search.noResults")}
-            </div>
-          )
-        ) : (
-          // Show trending articles when no search query
-          <section className="mt-4 lg:w-[575px]">
-            <h2 className="text-2xl font-semibold text-white mb-4">
-              {t("search.trending")}
-            </h2>
-            {trendingLoading ? (
-              <div className="animate-pulse space-y-4">
-                {[1, 2, 3, 4].map((i) => (
-                  <div key={i} className="h-6 bg-neutral-800 rounded w-3/4" />
-                ))}
-              </div>
-            ) : trendingError ? (
-              <div className="text-red-500 p-4">{trendingError}</div>
-            ) : (
-              <div className="space-y-2">
-                {inTheNews
-                  .filter((article) => article.title !== "")
-                  .map((article, index) => (
-                    <a
-                      key={index}
-                      href={`https://en.wikipedia.org/wiki/${encodeURIComponent(
-                        article.title
-                      )}`}
-                      className="flex items-center justify-between p-4 rounded-lg bg-neutral-800/50 backdrop-blur-sm border border-white/5 text-white hover:bg-neutral-700/50 transition-colors"
-                    >
-                      <span>{article.title}</span>
-                      <GoArrowUpRight className="text-neutral-400" />
-                    </a>
+                    </li>
                   ))}
-              </div>
+                </ul>
+              </section>
             )}
-          </section>
+
+            {trending.length > 0 && (
+              <section aria-labelledby="trend-h">
+                <h2 id="trend-h" className="section-title mb-2">
+                  {t("search.trending")}
+                </h2>
+                <ol className="m-0 list-none p-0">
+                  {trending.map((p, i) => {
+                    const a = pageToArticle(p, lang);
+                    return (
+                      <li key={p.title} className="border-b border-line">
+                        <button
+                          type="button"
+                          className="row-open w-full items-center !py-3.5"
+                          onClick={() => open({ lang, title: a.title })}
+                        >
+                          <span className="w-7 flex-none text-center font-display text-2xl text-muted tnum">{i + 1}</span>
+                          <Thumb article={a} size={48} />
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate font-display text-[1.375rem] leading-tight">{a.title}</span>
+                            {a.description && <span className="block truncate text-sm text-muted">{a.description}</span>}
+                          </span>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ol>
+              </section>
+            )}
+          </div>
         )}
       </div>
     </div>

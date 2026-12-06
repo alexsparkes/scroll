@@ -1,37 +1,33 @@
-import React from "react";
+import { Component, type ErrorInfo, type ReactNode } from "react";
+import i18n from "../i18n";
 
-type ErrorBoundaryState = {
-  hasError: boolean;
-};
+interface State {
+  failed: boolean;
+}
 
-class ErrorBoundary extends React.Component<
-  React.PropsWithChildren<object>,
-  ErrorBoundaryState
-> {
-  constructor(props: React.PropsWithChildren<object>) {
-    super(props);
-    this.state = { hasError: false };
+export class ErrorBoundary extends Component<{ children: ReactNode }, State> {
+  state: State = { failed: false };
+
+  static getDerivedStateFromError(): State {
+    return { failed: true };
   }
 
-  static getDerivedStateFromError(): ErrorBoundaryState {
-    return { hasError: true };
-  }
-
-  componentDidCatch(error: Error, errorInfo: React.ErrorInfo) {
-    console.error("Uncaught error:", error, errorInfo);
+  componentDidCatch(error: Error, info: ErrorInfo) {
+    console.error("Screen crashed:", error, info.componentStack);
   }
 
   render() {
-    if (this.state.hasError) {
-      return (
-        <div className="h-screen w-screen flex items-center justify-center text-xl text-white bg-red-500">
-          Something went wrong.
+    if (!this.state.failed) return this.props.children;
+    return (
+      <div className="page page-narrow grid min-h-[70dvh] content-center gap-4">
+        <h1 className="page-title">{i18n.t("error.title")}</h1>
+        <p className="max-w-[44ch] text-muted">{i18n.t("error.body")}</p>
+        <div>
+          <button type="button" className="btn btn-primary" onClick={() => window.location.reload()}>
+            {i18n.t("error.retry")}
+          </button>
         </div>
-      );
-    }
-
-    return this.props.children;
+      </div>
+    );
   }
 }
-
-export default ErrorBoundary;
