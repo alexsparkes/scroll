@@ -3,11 +3,19 @@ import { Link } from "react-router";
 import { useTranslation } from "react-i18next";
 import { ArrowLeft } from "lucide-react";
 import { TOPICS, type TopicId } from "../lib/topics";
-import { MAX_WEIGHT, type Mode } from "../lib/profile";
+import type { Mode } from "../lib/profile";
 import { useProfile } from "../state/profile";
 import { useToast } from "../state/toast";
 
 const MODES: Mode[] = ["random", "balanced", "focused"];
+
+const LEVELS = [
+  { key: "less", weight: 0.1 },
+  { key: "some", weight: 0.5 },
+  { key: "more", weight: 1.2 },
+] as const;
+
+const levelOf = (w: number) => (w >= 0.8 ? "more" : w >= 0.3 ? "some" : "less");
 
 export default function Mix() {
   const { t } = useTranslation();
@@ -59,21 +67,29 @@ export default function Mix() {
             </h2>
             <p className="mt-1 mb-6 text-muted">{t("mix.topicsHint")}</p>
             <ul className="m-0 grid list-none gap-1 p-0">
-              {TOPICS.map(({ id }) => (
-                <li key={id} className="mix-row">
-                  <label htmlFor={`w-${id}`}>{t(`topics.${id}`)}</label>
-                  <input
-                    id={`w-${id}`}
-                    type="range"
-                    min={0}
-                    max={MAX_WEIGHT}
-                    step={0.05}
-                    value={profile.weights[id as TopicId]}
-                    aria-label={t("mix.slider", { topic: t(`topics.${id}`) })}
-                    onChange={(e) => setWeight(id, Number(e.target.value))}
-                  />
-                </li>
-              ))}
+              {TOPICS.map(({ id }) => {
+                const w = profile.weights[id as TopicId];
+                const level = levelOf(w);
+                return (
+                  <li key={id} className="mix-row">
+                    <span id={`w-${id}`} className="mix-name">
+                      {t(`topics.${id}`)}
+                    </span>
+                    <div className="segmented segmented-sm" role="group" aria-labelledby={`w-${id}`}>
+                      {LEVELS.map((l) => (
+                        <button
+                          key={l.key}
+                          type="button"
+                          aria-pressed={level === l.key}
+                          onClick={() => setWeight(id, l.weight)}
+                        >
+                          {t(`mix.${l.key}`)}
+                        </button>
+                      ))}
+                    </div>
+                  </li>
+                );
+              })}
             </ul>
           </section>
         )}

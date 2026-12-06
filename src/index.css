@@ -1357,18 +1357,20 @@
 
 /* Mix sliders */
 .mix-row {
-  display: grid;
-  grid-template-columns: minmax(7rem, 11rem) minmax(0, 1fr);
+  display: flex;
   align-items: center;
-  gap: 16px;
-  min-height: 48px;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 52px;
 }
-.mix-row label {
+.mix-name {
+  min-width: 0;
   font-weight: 600;
 }
-.mix-row input[type="range"] {
-  width: 100%;
-  accent-color: var(--accent);
+.segmented-sm button {
+  min-height: 34px;
+  padding: 0 12px;
+  font-size: 0.875rem;
 }
 .field {
   min-height: 44px;
@@ -1395,4 +1397,40 @@
 .pair-label {
   position: relative;
   z-index: 1;
+}
+
+/* Hover affordances for pointer devices (touch keeps :active feedback). */
+@media (hover: hover) {
+  .tile:hover {
+    transform: translateY(-3px);
+  }
+  .tile img,
+  .pair-card img {
+    transition: transform 500ms var(--ease-out);
+  }
+  .tile:hover img,
+  .pair-card:hover img {
+    transform: scale(1.06);
+  }
+  .pair-card:hover {
+    transform: translateY(-3px);
+  }
+  .plate-title:hover {
+    text-decoration: underline;
+    text-decoration-color: var(--accent);
+    text-decoration-thickness: 3px;
+    text-underline-offset: 0.12em;
+  }
+  .plate-more:hover {
+    color: var(--accent);
+  }
+  .field:hover {
+    border-color: var(--muted);
+  }
+  .mix-row:hover .mix-name {
+    color: var(--accent-ink);
+  }
+}
+.field:focus-visible {
+  border-color: var(--accent);
 }
