@@ -13,6 +13,7 @@ import {
   fetchSummary,
   wikiUrl,
   type Article,
+  type LangCode,
   type WikiImage,
 } from "../lib/wiki";
 import { prepareArticleHtml } from "../lib/sanitize";
@@ -36,6 +37,20 @@ interface Partial {
 }
 
 const cache = new Map<string, Detail>();
+/** Opening sections fetched ahead of time for the plate you are looking at. */
+const leadCache = new Map<string, string>();
+// eslint-disable-next-line react-refresh/only-export-components
+export function prefetchLead(lang: LangCode, title: string) {
+  const id = articleId(lang, title);
+  if (cache.has(id) || leadCache.has(id)) return;
+  leadCache.set(id, "");
+  fetchLeadHtml(lang, title)
+    .then((raw) => {
+      leadCache.set(id, prepareArticleHtml(raw));
+      if (leadCache.size > 30) leadCache.delete(leadCache.keys().next().value as string);
+    })
+    .catch(() => leadCache.delete(id));
+}
 const remember = (id: string, detail: Detail) => {
   cache.delete(id);
   cache.set(id, detail);
@@ -131,9 +146,12 @@ function ReaderSheet({
   }, [key, attempt]);
 
   const live = result && result.key === key && result.attempt === attempt ? result : null;
+  const warmLead = leadCache.get(key);
   const view: { article?: Article; hero?: WikiImage; html?: string; partial?: boolean; error?: boolean } = cached
     ? cached
-    : (live ?? {});
+    : live?.html
+      ? live
+      : { ...live, ...(warmLead ? { html: warmLead, partial: true } : null) };
   const loadingBody = !view.html && !view.error;
 
   const onScroll = useCallback(() => {

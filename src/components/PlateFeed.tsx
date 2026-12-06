@@ -12,6 +12,7 @@ import { Plate } from "./Plate";
 import { QuizPlate } from "./QuizPlate";
 import { PageHero } from "./PageHero";
 import { PicturePlate } from "./PicturePlate";
+import { prefetchLead } from "./Reader";
 import { shareCard, warmCard } from "../lib/shareImage";
 import { storage } from "../lib/storage";
 import { pageLink } from "../lib/links";
@@ -116,7 +117,10 @@ export function PlateFeed({
         img.src = src;
       }
     }
-    if (activeArticle) warmCard(activeArticle);
+    if (activeArticle) {
+      warmCard(activeArticle);
+      prefetchLead(activeArticle.lang, activeArticle.title);
+    }
   }, [activeIndex, entries, activeArticle]);
 
   // A tiny tick when a plate settles (where the browser allows it).

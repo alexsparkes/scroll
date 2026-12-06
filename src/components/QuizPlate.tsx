@@ -45,7 +45,7 @@ export const QuizPlate = memo(function QuizPlate({ quiz, index, active, near, an
             <span />
           </div>
           <div className="plate-body quiz-body">
-            <h2 className="quiz-prompt rise" style={{ "--d": 0 } as React.CSSProperties} lang={quiz.lang}>
+            <h2 className="quiz-prompt rise" data-len={quiz.prompt.length > 110 ? "long" : quiz.prompt.length > 60 ? "mid" : "short"} style={{ "--d": 0 } as React.CSSProperties} lang={quiz.lang}>
               {quiz.kind === "first" ? t("quiz.firstPrompt") : quiz.kind === "blank" ? quiz.prompt : `“${quiz.prompt}”`}
             </h2>
             <ul className="quiz-options rise" style={{ "--d": 1 } as React.CSSProperties}>
