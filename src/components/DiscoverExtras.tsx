@@ -1,9 +1,10 @@
 import { Link } from "react-router";
 import { useTranslation } from "react-i18next";
-import { Check, ChevronRight, Flame } from "lucide-react";
+import { Check, ChevronRight, Flame, Globe2, Shuffle, Target } from "lucide-react";
 import { useProfile } from "../state/profile";
 import { useLang } from "../lib/useLang";
-import { dayKey, streakOf, useStats } from "../state/stats";
+import { dayKey, streakOf, todayReads, useStats } from "../state/stats";
+import { GOALS, setGoal, useGoal } from "../state/goal";
 import { Thumb } from "./Thumb";
 import { pageLink } from "../lib/links";
 import type { Interest } from "../lib/profile";
@@ -63,6 +64,78 @@ export function YourPages() {
           </li>
         ))}
       </ul>
+    </section>
+  );
+}
+
+/** Surprise me and Your world, side by side. */
+export function Explore() {
+  const { t } = useTranslation();
+  return (
+    <div className="grid gap-3 sm:grid-cols-2">
+      <Link to="/surprise" className="daily-card">
+        <span className="min-w-0">
+          <span className="block font-display text-[2rem] leading-none">{t("surprise.title")}</span>
+          <span className="mt-2 block text-muted">{t("surprise.hint")}</span>
+        </span>
+        <Shuffle size={22} aria-hidden="true" className="flex-none" />
+      </Link>
+      <Link to="/world" className="daily-card">
+        <span className="min-w-0">
+          <span className="block font-display text-[2rem] leading-none">{t("world.title")}</span>
+          <span className="mt-2 block text-muted">{t("world.hint")}</span>
+        </span>
+        <Globe2 size={22} aria-hidden="true" className="flex-none" />
+      </Link>
+    </div>
+  );
+}
+
+/** A gentle daily reading goal with a progress ring. */
+export function GoalCard() {
+  const { t } = useTranslation();
+  const goal = useGoal();
+  const stats = useStats();
+  const done = todayReads(stats);
+  const pct = goal ? Math.min(1, done / goal) : 0;
+  const R = 26;
+  const C = 2 * Math.PI * R;
+  return (
+    <section className="goal-card" aria-labelledby="goal-h">
+      <div className="goal-ring" aria-hidden="true">
+        <svg viewBox="0 0 64 64" width="64" height="64">
+          <circle cx="32" cy="32" r={R} fill="none" stroke="var(--line)" strokeWidth="6" />
+          <circle
+            cx="32"
+            cy="32"
+            r={R}
+            fill="none"
+            stroke="var(--accent)"
+            strokeWidth="6"
+            strokeLinecap="round"
+            strokeDasharray={C}
+            strokeDashoffset={C * (1 - pct)}
+            transform="rotate(-90 32 32)"
+            style={{ transition: "stroke-dashoffset 600ms var(--ease-out)" }}
+          />
+        </svg>
+        <span className="tnum">{goal ? Math.min(done, goal) : <Target size={20} />}</span>
+      </div>
+      <div className="min-w-0 flex-1">
+        <h2 id="goal-h" className="font-display text-[1.75rem] leading-none">
+          {t("goal.title")}
+        </h2>
+        <p className="mt-2 text-muted" aria-live="polite">
+          {!goal ? t("goal.hint") : done >= goal ? t("goal.reached") : t("goal.progress", { done, goal })}
+        </p>
+        <div className="segmented segmented-sm mt-4" role="group" aria-label={t("goal.set")}>
+          {GOALS.map((g) => (
+            <button key={g} type="button" aria-pressed={goal === g} onClick={() => setGoal(g)}>
+              {g === 0 ? t("goal.off") : t("goal.perDay", { count: g })}
+            </button>
+          ))}
+        </div>
+      </div>
     </section>
   );
 }

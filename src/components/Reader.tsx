@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ArrowLeft, Bookmark, ExternalLink, Share, X } from "lucide-react";
+import { ReadingSettings } from "./ReadingSettings";
 import { useReader, type ReaderTarget } from "../state/reader";
 import { useSaved } from "../state/saved";
 import { useToast } from "../state/toast";
@@ -61,6 +62,7 @@ function ReaderSheet({
   const [result, setResult] = useState<Partial | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [scrolled, setScrolled] = useState(false);
+  const [aa, setAa] = useState(false);
   const sheet = useRef<HTMLDivElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const progress = useRef<HTMLDivElement>(null);
@@ -215,6 +217,16 @@ function ReaderSheet({
           </button>
           <button
             type="button"
+            className="icon-btn reader-aa"
+            aria-pressed={aa}
+            aria-expanded={aa}
+            aria-label={t("reading.aa")}
+            onClick={() => setAa((v) => !v)}
+          >
+            Aa
+          </button>
+          <button
+            type="button"
             className="icon-btn"
             aria-label={t("feed.share")}
             onClick={() => shareArticle(article, t, toast.show)}
@@ -237,6 +249,11 @@ function ReaderSheet({
             </button>
           )}
           <div ref={progress} className="reader-progress" aria-hidden="true" />
+          {aa && (
+            <div className="reader-aa-panel" role="group" aria-label={t("reading.aa")}>
+              <ReadingSettings compact />
+            </div>
+          )}
         </div>
 
         <div ref={scroller} className="reader-scroll" onScroll={onScroll}>

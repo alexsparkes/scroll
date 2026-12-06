@@ -21,6 +21,7 @@ export const QuizPlate = memo(function QuizPlate({ quiz, index, active, near, an
   const { t } = useTranslation();
   const answered = answer !== undefined;
   const right = answered && answer === quiz.correct;
+  const label = (o: string) => (quiz.kind === "truefalse" ? t(`quiz.${o}`) : o);
 
   return (
     <section
@@ -39,19 +40,19 @@ export const QuizPlate = memo(function QuizPlate({ quiz, index, active, near, an
           <div className="plate-meta">
             <span className="plate-chip plate-why">
               <CircleHelp size={14} aria-hidden="true" />
-              <span>{quiz.kind === "which" ? t("quiz.which") : t("quiz.blank")}</span>
+              <span>{t(`quiz.${quiz.kind}`)}</span>
             </span>
             <span />
           </div>
           <div className="plate-body quiz-body">
             <h2 className="quiz-prompt rise" style={{ "--d": 0 } as React.CSSProperties} lang={quiz.lang}>
-              {quiz.kind === "which" ? `“${quiz.prompt}”` : quiz.prompt}
+              {quiz.kind === "first" ? t("quiz.firstPrompt") : quiz.kind === "blank" ? quiz.prompt : `“${quiz.prompt}”`}
             </h2>
             <ul className="quiz-options rise" style={{ "--d": 1 } as React.CSSProperties}>
               {quiz.options.map((o, i) => {
                 const state = !answered ? "idle" : i === quiz.correct ? "right" : i === answer ? "wrong" : "dim";
                 return (
-                  <li key={o}>
+                  <li key={i}>
                     <button
                       type="button"
                       className="quiz-opt"
@@ -69,7 +70,7 @@ export const QuizPlate = memo(function QuizPlate({ quiz, index, active, near, an
                           i + 1
                         )}
                       </span>
-                      <span>{o}</span>
+                      <span>{label(o)}</span>
                     </button>
                   </li>
                 );
@@ -79,8 +80,9 @@ export const QuizPlate = memo(function QuizPlate({ quiz, index, active, near, an
               {answered && (
                 <>
                   <p className="quiz-verdict">
-                    {right ? t("quiz.right") : t("quiz.wrong", { answer: quiz.options[quiz.correct] })}
+                    {right ? t("quiz.right") : t("quiz.wrong", { answer: label(quiz.options[quiz.correct]) })}
                   </p>
+                  {!right && quiz.reveal && <p className="quiz-reveal">{t("quiz.actually", { fact: quiz.reveal })}</p>}
                   <div className="flex flex-wrap gap-3">
                     <button type="button" className="btn" onClick={() => onRead(quiz.target)}>
                       <BookOpen size={16} aria-hidden="true" /> {t("quiz.learn", { title: quiz.target.title })}

@@ -13,7 +13,7 @@ import {
 } from "../lib/wiki";
 import { useReader } from "../state/reader";
 import { Thumb } from "../components/Thumb";
-import { DailyCard, YourPages } from "../components/DiscoverExtras";
+import { DailyCard, Explore, GoalCard, YourPages } from "../components/DiscoverExtras";
 
 export default function Discover() {
   const { t } = useTranslation();
@@ -35,6 +35,8 @@ export default function Discover() {
 
       <div className="mb-14 grid grid-cols-[minmax(0,1fr)] gap-12">
         <DailyCard />
+        <Explore />
+        <GoalCard />
         <YourPages />
       </div>
 

@@ -11,6 +11,7 @@ import { record } from "../state/stats";
 import { Plate } from "./Plate";
 import { QuizPlate } from "./QuizPlate";
 import { PageHero } from "./PageHero";
+import { PicturePlate } from "./PicturePlate";
 import { shareCard, warmCard } from "../lib/shareImage";
 import { storage } from "../lib/storage";
 import { pageLink } from "../lib/links";
@@ -34,7 +35,14 @@ interface Props {
   hint?: boolean;
   /** Rendered for `end` entries. */
   renderEnd?: () => ReactNode;
-  hero?: { following: boolean; onFollow: () => void; onBack: () => void };
+  hero?: {
+    following: boolean;
+    onFollow?: () => void;
+    onRead?: boolean;
+    onBack: () => void;
+    related?: Article[];
+    stat?: string;
+  };
 }
 
 export function PlateFeed({
@@ -155,6 +163,7 @@ export function PlateFeed({
     [open, signal]
   );
   const deeper = useCallback((a: Article) => navigate(pageLink(a.lang, a.title)), [navigate]);
+  const toTopic = useCallback((topic: string) => navigate(`/topic?t=${encodeURIComponent(topic)}`), [navigate]);
 
   const answer = useCallback((key: string, i: number, correct: number) => {
     setAnswers((prev) => (key in prev ? prev : { ...prev, [key]: i }));
@@ -293,6 +302,7 @@ export function PlateFeed({
                 onRead={read}
                 onStep={step}
                 onDeeper={deeper}
+                onTopic={toTopic}
                 canListen={canSpeak}
                 listening={listening}
                 onListen={() => setListening((v) => !v)}
@@ -312,6 +322,19 @@ export function PlateFeed({
                 onStep={step}
               />
             );
+          case "picture":
+            return (
+              <PicturePlate
+                key={entry.key}
+                picture={entry.picture}
+                index={i}
+                active={i === activeIndex}
+                near={near}
+                first={i === 0}
+                last={i === entries.length - 1}
+                onStep={step}
+              />
+            );
           case "hero":
             return (
               <PageHero
@@ -321,9 +344,12 @@ export function PlateFeed({
                 active={i === activeIndex}
                 near={near}
                 following={!!hero?.following}
-                onFollow={() => hero?.onFollow()}
-                onRead={read}
+                onFollow={hero?.onFollow}
+                onRead={hero?.onRead === false ? undefined : read}
                 onBack={() => hero?.onBack()}
+                related={hero?.related}
+                onOpenRelated={deeper}
+                stat={hero?.stat}
               />
             );
           case "end":

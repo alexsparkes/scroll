@@ -7,6 +7,7 @@ import { useLang } from "../lib/useLang";
 import { useTheme, type ThemePref } from "../state/theme";
 import { useSaved } from "../state/saved";
 import { useToast } from "../state/toast";
+import { ReadingSettings } from "../components/ReadingSettings";
 
 const THEMES: ThemePref[] = ["system", "light", "dark"];
 
@@ -61,6 +62,14 @@ export default function More() {
           <Link to="/mix" className="btn">
             {t("more.editInterests")}
           </Link>
+        </section>
+
+        <section aria-labelledby="read-h">
+          <h2 id="read-h" className="section-title">
+            {t("reading.title")}
+          </h2>
+          <p className="mt-1 mb-5 text-muted">{t("reading.hint")}</p>
+          <ReadingSettings />
         </section>
 
         <section aria-labelledby="theme-h">

@@ -4,12 +4,15 @@ import { PlateFeed } from "../components/PlateFeed";
 import { useFeed } from "../state/feed";
 import { useFeatured } from "../lib/useFeatured";
 import { withQuizzes } from "../lib/entries";
+import { pictureOfDay } from "../lib/picture";
+import { useQuizLevel } from "../lib/useQuizLevel";
 import { isArticleTitle, pageToArticle, type Article } from "../lib/wiki";
 
 export default function Feed() {
   const { t } = useTranslation();
   const { items, loading, failed, activeIndex, setActiveIndex, start, loadMore, retry } = useFeed();
   const { state } = useFeatured();
+  const level = useQuizLevel();
 
   useEffect(() => start(), [start]);
 
@@ -23,9 +26,12 @@ export default function Feed() {
     return null;
   }, [state]);
 
+  const picture = useMemo(() => (state.status === "ready" ? pictureOfDay(state.data.feed) : null), [state]);
+
   const entries = useMemo(
-    () => withQuizzes(items, today ? [{ at: 4, article: today }] : []),
-    [items, today]
+    () =>
+      withQuizzes(items, today ? [{ at: 4, article: today }] : [], level, picture ? [{ at: 11, picture }] : []),
+    [items, today, level, picture]
   );
 
   return (

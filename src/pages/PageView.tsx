@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from "react-router";
 import { useTranslation } from "react-i18next";
 import { PlateFeed } from "../components/PlateFeed";
 import { fetchLinkedBatch } from "../lib/discovery";
+import { useQuizLevel } from "../lib/useQuizLevel";
 import { withQuizzes, type Entry } from "../lib/entries";
 import { fetchSummary, isLang, type Article, type LangCode } from "../lib/wiki";
 import { useProfile } from "../state/profile";
@@ -23,6 +24,7 @@ function PageInner({ lang, title }: { lang: LangCode; title: string }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const { follow, unfollow, isFollowing } = useProfile();
+  const level = useQuizLevel();
   const [hero, setHero] = useState<Article | null>(null);
   const [related, setRelated] = useState<Article[]>([]);
   const [loading, setLoading] = useState(true);
@@ -77,8 +79,8 @@ function PageInner({ lang, title }: { lang: LangCode; title: string }) {
   }, [lang, title, fetchMore]);
 
   const entries = useMemo<Entry[]>(
-    () => (hero ? [{ kind: "hero", key: `hero:${hero.id}`, article: hero }, ...withQuizzes(related)] : []),
-    [hero, related]
+    () => (hero ? [{ kind: "hero", key: `hero:${hero.id}`, article: hero }, ...withQuizzes(related, [], level)] : []),
+    [hero, related, level]
   );
 
   const following = hero ? isFollowing(lang, hero.title) : false;
@@ -100,6 +102,8 @@ function PageInner({ lang, title }: { lang: LangCode; title: string }) {
       hero={{
         following,
         onBack,
+        related,
+        stat: related.length ? t("pages.links", { count: related.length }) : undefined,
         onFollow: () => {
           if (!hero) return;
           if (following) unfollow(lang, hero.title);

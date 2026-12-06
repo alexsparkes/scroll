@@ -92,3 +92,6 @@ export function weekOf(stats: Stats, now = new Date()): Day {
   }
   return total;
 }
+
+/** Articles read or lingered on today. */
+export const todayReads = (stats: Stats, now = new Date()): number => stats.days[dayKey(now)]?.r ?? 0;

@@ -120,6 +120,26 @@ export async function fetchMixedBatch(
   return shuffle(articles).filter((a) => (seen.has(a.id) ? false : (seen.add(a.id), true)));
 }
 
+/** Batches from the topics you care about least (plus a pinch of random), to break the bubble. */
+export async function fetchSurpriseBatch(lang: LangCode, profile: Profile, signal?: AbortSignal): Promise<Article[]> {
+  const far = (Object.entries(profile.weights) as [TopicId, number][])
+    .sort((a, b) => a[1] - b[1])
+    .slice(0, 8)
+    .map(([id]) => id);
+  const chosen = shuffle(far).slice(0, 4);
+  const jobs = [
+    ...chosen.map((t) => fetchTopicBatch(lang, t, 4, signal)),
+    fetchRandomBatch(lang, signal, 8).then((l) => l.slice(0, 4)),
+  ];
+  const settled = await Promise.allSettled(jobs);
+  const list = settled.flatMap((r) => (r.status === "fulfilled" ? r.value : []));
+  if (list.length === 0) {
+    const fail = settled.find((r) => r.status === "rejected") as PromiseRejectedResult | undefined;
+    if (fail) throw fail.reason;
+  }
+  return shuffle(list);
+}
+
 /* ───────────────────────────── Helpers for the quiz ───────────────────────────── */
 
 /** Thumbnails for the quiz tiles in one request (images are language-independent). */

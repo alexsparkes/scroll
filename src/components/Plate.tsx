@@ -1,6 +1,6 @@
 import { memo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { BookOpen, Bookmark, ChevronDown, ChevronUp, Heart, Network, Share, Sparkles, Volume2, VolumeX } from "lucide-react";
+import { BookOpen, Bookmark, ChevronDown, ChevronRight, ChevronUp, Heart, Network, Share, Sparkles, Volume2, VolumeX } from "lucide-react";
 import type { Article } from "../lib/wiki";
 import { initialOf, toneFor } from "../lib/tone";
 import { hash } from "../lib/hash";
@@ -28,29 +28,32 @@ interface PlateProps {
   onRead: (a: Article) => void;
   onStep: (delta: number) => void;
   onDeeper: (a: Article) => void;
+  onTopic: (topic: string) => void;
   /** Read-aloud mode (hidden where the browser has no speech synthesis). */
   canListen: boolean;
   listening: boolean;
   onListen: () => void;
 }
 
-/** "Because you like" plain, then the topic itself as a small chip with its icon. */
-function WhyTopic({ topic }: { topic: string }) {
+/** The topic as a chip with its picture. Tap it for a feed of just that topic. */
+function WhyTopic({ topic, onTopic }: { topic: string; onTopic: (topic: string) => void }) {
   const { t } = useTranslation();
   const img = topicImage(useTopicImages(), topic);
-  const mark = "\u0001";
-  const [before, after] = t("feed.why.topic", { topic: mark }).split(mark);
+  const name = t(`topics.${topic}`);
   return (
-    <>
-      {before.trim() && <span className="plate-chip">{before.trim()}</span>}
-      <span className="topic-pill">
-        <span className="topic-dot" aria-hidden="true">
-          {img ? <img src={img} alt="" decoding="async" /> : <TopicIcon topic={topic} size={12} />}
-        </span>
-        {t(`topics.${topic}`)}
+    <button
+      type="button"
+      className="topic-pill"
+      onClick={() => onTopic(topic)}
+      aria-label={t("topic.more", { topic: name })}
+      title={t("feed.why.topic", { topic: name })}
+    >
+      <span className="topic-dot" aria-hidden="true">
+        {img ? <img src={img} alt="" decoding="async" /> : <TopicIcon topic={topic} size={12} />}
       </span>
-      {after?.trim() && <span className="plate-chip">{after.trim()}</span>}
-    </>
+      {name}
+      <ChevronRight size={14} aria-hidden="true" className="topic-go" />
+    </button>
   );
 }
 
@@ -69,6 +72,7 @@ export const Plate = memo(function Plate({
   onRead,
   onStep,
   onDeeper,
+  onTopic,
   canListen,
   listening,
   onListen,
@@ -141,11 +145,13 @@ export const Plate = memo(function Plate({
             <div className="plate-meta">
               {whyText && (whyKind === "topic" || whyKind === "day") ? (
                 <span className="plate-why-row">
-                  <Sparkles size={14} aria-hidden="true" className="plate-chip" />
                   {whyKind === "topic" && article.topic ? (
-                    <WhyTopic topic={article.topic} />
+                    <WhyTopic topic={article.topic} onTopic={onTopic} />
                   ) : (
-                    <span className="plate-chip">{whyText}</span>
+                    <>
+                      <Sparkles size={14} aria-hidden="true" className="plate-chip" />
+                      <span className="plate-chip">{whyText}</span>
+                    </>
                   )}
                 </span>
               ) : (

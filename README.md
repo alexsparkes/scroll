@@ -66,3 +66,15 @@ Random / Balanced / Focused dial, a retake, reset and an export/import code. The
 - Double-tap a plate to save it; read articles aloud and roll on automatically with the speaker button; share your taste as a link.
 - **Collections:** put saved articles in named lists on the Saved screen and share a list as a link; opening it offers to save the articles.
 - **Offline:** a small service worker (production builds) keeps the app shell, recently loaded articles and their pictures available without a connection.
+
+## Reading comfortably
+
+**More → Reading** (or the **Aa** button inside any article) sets the typeface, text size and spacing for every article and plate. Besides the default serif there are Hanken Grotesk, **Atkinson Hyperlegible**, **Lexend** and **OpenDyslexic**; the font files only download when you pick them.
+
+## Pages, topics and your world
+
+- Tap the topic chip on any plate for a feed of just that topic. Pages open as profile screens with Follow and related pages.
+- **Surprise me** draws from the topics you like least. A **daily reading goal** lives on Discover.
+- **Your world** plots everything you've saved or followed on a map (Wikipedia coordinates, OpenStreetMap tiles) and on a timeline by the year each article is about.
+- Quizzes now also ask true or false and which came first, and get closer calls as you answer more correctly.
+- Wikipedia's picture of the day turns up in the feed.
