@@ -1029,8 +1029,12 @@
   max-height: 46dvh;
   object-fit: cover;
 }
+/* One fixed measure: `ch` would differ between the title and the body font. */
+:root {
+  --reader-measure: 42rem;
+}
 .reader-head {
-  max-width: 68ch;
+  max-width: var(--reader-measure);
   margin: 0 auto;
   padding: 28px 20px 8px;
 }
@@ -1049,7 +1053,7 @@
 
 /* Typeset Wikipedia HTML */
 .prose-wiki {
-  max-width: 68ch;
+  max-width: var(--reader-measure);
   margin: 0 auto;
   padding: 12px 20px 0;
   font-family: var(--font-text);
@@ -1172,7 +1176,7 @@
   line-height: 0;
 }
 .reader-foot {
-  max-width: 68ch;
+  max-width: var(--reader-measure);
   margin: 40px auto 0;
   padding: 24px 20px 0;
   border-top: 1px solid var(--line);
