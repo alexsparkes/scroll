@@ -57,6 +57,7 @@ async function queryWiki(lang, params) {
   });
   const res = await fetch(`https://${lang}.wikipedia.org/w/api.php?${qs}`, {
     headers: { Accept: "application/json", "User-Agent": UA },
+    signal: AbortSignal.timeout(10000),
   });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   return res.json();
