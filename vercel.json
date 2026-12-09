@@ -22,7 +22,7 @@
       "headers": [
         {
           "key": "Content-Security-Policy",
-          "value": "default-src 'self'; script-src 'self' https://cloud.umami.is; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://upload.wikimedia.org https://*.wikipedia.org https://tile.openstreetmap.org; connect-src 'self' https://en.wikipedia.org https://es.wikipedia.org https://fr.wikipedia.org https://de.wikipedia.org https://pt.wikipedia.org https://it.wikipedia.org https://ja.wikipedia.org https://api.wikimedia.org https://upload.wikimedia.org https://cloud.umami.is https://api-gateway.umami.dev; font-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests"
+          "value": "default-src 'self'; script-src 'self' https://cloud.umami.is; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.wikimedia.org https://*.wikipedia.org https://tile.openstreetmap.org; connect-src 'self' https://en.wikipedia.org https://es.wikipedia.org https://fr.wikipedia.org https://de.wikipedia.org https://pt.wikipedia.org https://it.wikipedia.org https://ja.wikipedia.org https://*.wikimedia.org https://cloud.umami.is https://api-gateway.umami.dev; font-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests"
         },
         { "key": "X-Frame-Options", "value": "DENY" },
         { "key": "X-Content-Type-Options", "value": "nosniff" },

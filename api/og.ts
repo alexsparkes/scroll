@@ -55,9 +55,10 @@ async function fetchWikiSummary(lang: string, title: string): Promise<{
       namespace?: { id?: number };
     };
     if (data.namespace && data.namespace.id !== 0) return null;
-    const img = data.thumbnail?.source?.startsWith("https://upload.wikimedia.org/")
-      ? data.thumbnail.source.replace(/\/(\d+)px-/, "/1200px-")
-      : DEFAULT_IMG;
+    const img =
+      data.thumbnail?.source && /^https:\/\/(?:upload|thumb)\.wikimedia\.org\//.test(data.thumbnail.source)
+        ? data.thumbnail.source.replace(/\/(\d+)px-/, "/1200px-")
+        : DEFAULT_IMG;
     const desc = (data.description || data.extract || "Read on Scroll — Wikipedia, one screen at a time.").slice(0, 200);
     return {
       title: data.title || title,

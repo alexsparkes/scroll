@@ -72,7 +72,7 @@ const ALLOWED_ATTR = [
 const NAMESPACE =
   /^(File|Image|Category|Special|Help|Template|Talk|Wikipedia|Portal|Draft|Module|User|Media|TimedText|Book|Fichier|Catégorie|Spécial|Utilisateur|Discussion|Archivo|Categoría|Especial|Usuario|Discusión|Datei|Kategorie|Spezial|Benutzer|Diskussion|Arquivo|Categoria|Usuário|Discussão|Utente|Discussione|ファイル|カテゴリ|特別|利用者|ノート):/i;
 
-const ALLOWED_IMG_ORIGIN = /^https:\/\/(upload\.wikimedia\.org\/|[a-z]{2}\.wikipedia\.org\/static\/)/i;
+const ALLOWED_IMG_ORIGIN = /^https:\/\/((?:upload|thumb)\.wikimedia\.org\/|[a-z]{2}\.wikipedia\.org\/static\/)/i;
 
 function fixUrl(url: string) {
   const trimmed = url.trim();

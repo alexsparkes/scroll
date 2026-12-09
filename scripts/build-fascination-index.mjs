@@ -34,7 +34,7 @@ const TOPICS = [
 ];
 
 const POOR_IMG =
-  /(\.svg(\.png)?$|\/Flag_of_|\/Coat_of_arms|\/Blason_|\/Escudo_|\/Wappen_|\/Locator_map|\/Location_map|\/Blank_map|\/Map_of_.*_in_|\/Commons-logo|\/Wiki.*logo|\/Question_book|\/Ambox_|\/Symbol_)/i;
+  /(\.svg(\.png)?(?:\?|$)|\/Flag_of_|\/Coat_of_arms|\/Blason_|\/Escudo_|\/Wappen_|\/Locator_map|\/Location_map|\/Blank_map|\/Map_of_.*_in_|\/Commons-logo|\/Wiki.*logo|\/Question_book|\/Ambox_|\/Symbol_)/i;
 
 const INDEXY =
   /^(List of|Lists of|Index of|Outline of|Timeline of|Glossary of|Bibliography of|Filmography|Discography|Liste |Lista |Elenco |Anexo:|Cronologia |Cronología |Chronologie |Zeitleiste |Übersicht |Wikipedia|Portal:|Category:|一覧|年表|\d{3,4}( in |年|$)|\d{4}[–-]\d{2,4} )/i;

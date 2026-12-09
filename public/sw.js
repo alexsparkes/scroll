@@ -1,5 +1,5 @@
 /* Scroll service worker: keeps the app shell, recent articles and their pictures available offline. */
-const VERSION = "v2";
+const VERSION = "v3";
 const SHELL = `scroll-shell-${VERSION}`;
 const ASSETS = `scroll-assets-${VERSION}`;
 const IMAGES = `scroll-img-${VERSION}`;
@@ -119,8 +119,12 @@ self.addEventListener("fetch", (e) => {
     return;
   }
 
-  // Only cache CORS-verified 2xx images from Wikimedia Commons; never cache opaque responses or OSM tiles.
-  if (url.protocol === "https:" && url.hostname === "upload.wikimedia.org" && (req.destination === "image" || req.mode === "cors")) {
+  // Only cache CORS-verified 2xx images from Wikimedia Commons/Thumb; never cache opaque responses or OSM tiles.
+  if (
+    url.protocol === "https:" &&
+    (url.hostname === "upload.wikimedia.org" || url.hostname === "thumb.wikimedia.org") &&
+    (req.destination === "image" || req.mode === "cors")
+  ) {
     e.respondWith(cacheFirst(e, req, IMAGES, 120));
     return;
   }

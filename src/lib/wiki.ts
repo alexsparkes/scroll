@@ -188,7 +188,7 @@ export function cleanHook(extract: string): string {
 
 /** Heuristics for unappealing visual plates (flags, coats of arms, blank maps, SVGs, tiny thumbnails). */
 const POOR_PLATE_IMG =
-  /(\.svg(\.png)?$|\/Flag_of_|\/Coat_of_arms|\/Blason_|\/Escudo_|\/Wappen_|\/Locator_map|\/Location_map|\/Blank_map|\/Map_of_.*_in_|\/Commons-logo|\/Wiki.*logo|\/Question_book|\/Ambox_|\/Symbol_)/i;
+  /(\.svg(\.png)?(?:\?|$)|\/Flag_of_|\/Coat_of_arms|\/Blason_|\/Escudo_|\/Wappen_|\/Locator_map|\/Location_map|\/Blank_map|\/Map_of_.*_in_|\/Commons-logo|\/Wiki.*logo|\/Question_book|\/Ambox_|\/Symbol_)/i;
 
 function isGoodPlateImage(img?: WikiImage): boolean {
   if (!img) return false;
