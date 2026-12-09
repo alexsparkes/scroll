@@ -1,23 +1,26 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useNavigate } from "react-router";
 import { useTranslation } from "react-i18next";
-import { ArrowLeft, Bookmark, ExternalLink, Share, X } from "lucide-react";
+import { ArrowLeft, Bookmark, Check, ExternalLink, Network, Plus, Route as RouteIcon, Share, X } from "lucide-react";
 import { ReadingSettings } from "./ReadingSettings";
 import { useReader, type ReaderTarget } from "../state/reader";
 import { useSaved } from "../state/saved";
 import { useToast } from "../state/toast";
 import { useProfile } from "../state/profile";
+import { record } from "../state/stats";
 import {
   articleId,
   fetchArticleHtml,
-  fetchLeadHtml,
   fetchSummary,
   wikiUrl,
   type Article,
-  type LangCode,
   type WikiImage,
 } from "../lib/wiki";
+import { getLeadHtml } from "../lib/readerCache";
 import { prepareArticleHtml } from "../lib/sanitize";
-import { shareArticle } from "../lib/share";
+import { shareText } from "../lib/share";
+import { shareCard, warmCard } from "../lib/shareImage";
+import { pageLink, trailLink } from "../lib/links";
 
 interface Detail {
   article: Article;
@@ -33,24 +36,12 @@ interface Partial {
   html?: string;
   /** The html is only the opening section; the rest is still on its way. */
   partial?: boolean;
+  /** Full article fetch failed while lead HTML is still visible. */
+  fullFailed?: boolean;
   error?: boolean;
 }
 
 const cache = new Map<string, Detail>();
-/** Opening sections fetched ahead of time for the plate you are looking at. */
-const leadCache = new Map<string, string>();
-// eslint-disable-next-line react-refresh/only-export-components
-export function prefetchLead(lang: LangCode, title: string) {
-  const id = articleId(lang, title);
-  if (cache.has(id) || leadCache.has(id)) return;
-  leadCache.set(id, "");
-  fetchLeadHtml(lang, title)
-    .then((raw) => {
-      leadCache.set(id, prepareArticleHtml(raw));
-      if (leadCache.size > 30) leadCache.delete(leadCache.keys().next().value as string);
-    })
-    .catch(() => leadCache.delete(id));
-}
 const remember = (id: string, detail: Detail) => {
   cache.delete(id);
   cache.set(id, detail);
@@ -58,7 +49,7 @@ const remember = (id: string, detail: Detail) => {
 };
 
 /** The in-app article reader. Slides over whatever you were looking at. */
-export function Reader() {
+export default function Reader() {
   const { current, open, close } = useReader();
   if (!current) return null;
   return <ReaderSheet key="sheet" target={current} open={open} close={close} />;
@@ -74,9 +65,10 @@ function ReaderSheet({
   close: () => void;
 }) {
   const { t } = useTranslation();
+  const navigate = useNavigate();
   const { isSaved, toggleSave } = useSaved();
   const toast = useToast();
-  const { signal } = useProfile();
+  const { signal, follow, unfollow, isFollowing } = useProfile();
   const [result, setResult] = useState<Partial | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [scrolled, setScrolled] = useState(false);
@@ -84,8 +76,8 @@ function ReaderSheet({
   const sheet = useRef<HTMLDivElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const progress = useRef<HTMLDivElement>(null);
-  const trail = useRef<ReaderTarget[]>([]);
-  const [trailTitle, setTrailTitle] = useState<string | null>(null);
+  const [trail, setTrail] = useState<ReaderTarget[]>([]);
+  const trailTitle = trail.at(-1)?.title ?? null;
 
   const key = articleId(target.lang, target.title);
 
@@ -112,46 +104,70 @@ function ReaderSheet({
 
   useEffect(() => {
     scroller.current?.scrollTo({ top: 0 });
-    if (cached) return;
+    if (cached) {
+      warmCard(cached.article);
+      return;
+    }
     const ctrl = new AbortController();
+    let hasLead = false;
+    let fullDone = false;
+
     const merge = (patch: Partial) =>
       setResult((prev) => (prev && prev.key === key && prev.attempt === attempt ? { ...prev, ...patch } : patch));
-    // Header first (fast), body when the full HTML lands (big pages take seconds).
+
+    // Summary first (fast header + metadata).
     const summary = fetchSummary(target.lang, target.title, ctrl.signal);
     summary
-      .then((s) => merge({ key, attempt, article: s.article, hero: s.hero }))
-      .catch(() => undefined);
-    // The opening section arrives quickly even for huge articles: show it while the rest loads.
-    let fullDone = false;
-    fetchLeadHtml(target.lang, target.title, ctrl.signal)
-      .then((raw) => {
-        if (fullDone) return;
-        const html = prepareArticleHtml(raw);
-        if (html.trim()) merge({ key, attempt, html, partial: true });
+      .then((s) => {
+        warmCard(s.article);
+        merge({ key, attempt, article: s.article, hero: s.hero });
       })
       .catch(() => undefined);
+
+    // Reuse any prefetched or in-flight lead HTML instead of issuing a duplicate request.
+    getLeadHtml(target.lang, target.title, ctrl.signal)
+      .then((raw) => {
+        if (fullDone || ctrl.signal.aborted) return;
+        const html = prepareArticleHtml(raw);
+        if (html.trim()) {
+          hasLead = true;
+          merge({ key, attempt, html, partial: true });
+        }
+      })
+      .catch(() => undefined);
+
     Promise.all([summary, fetchArticleHtml(target.lang, target.title, ctrl.signal)])
       .then(([s, raw]) => {
+        if (ctrl.signal.aborted) return;
         fullDone = true;
         const html = prepareArticleHtml(raw);
         remember(key, { article: s.article, hero: s.hero, html });
-        merge({ key, attempt, article: s.article, hero: s.hero, html, partial: false });
+        merge({ key, attempt, article: s.article, hero: s.hero, html, partial: false, fullFailed: false });
       })
       .catch((e: Error) => {
-        if (e.name !== "AbortError") merge({ key, attempt, error: true });
+        if (e.name === "AbortError") return;
+        // Keep the opening section readable if full HTML failed!
+        if (hasLead) {
+          merge({ key, attempt, partial: false, fullFailed: true });
+        } else {
+          merge({ key, attempt, error: true });
+        }
       });
+
     return () => ctrl.abort();
     // `target` identity changes with the URL; `key` is its stable form.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, attempt]);
 
   const live = result && result.key === key && result.attempt === attempt ? result : null;
-  const warmLead = leadCache.get(key);
-  const view: { article?: Article; hero?: WikiImage; html?: string; partial?: boolean; error?: boolean } = cached
-    ? cached
-    : live?.html
-      ? live
-      : { ...live, ...(warmLead ? { html: warmLead, partial: true } : null) };
+  const view: {
+    article?: Article;
+    hero?: WikiImage;
+    html?: string;
+    partial?: boolean;
+    fullFailed?: boolean;
+    error?: boolean;
+  } = cached ? cached : live ?? {};
   const loadingBody = !view.html && !view.error;
 
   const onScroll = useCallback(() => {
@@ -164,19 +180,19 @@ function ReaderSheet({
 
   const goTo = useCallback(
     (next: ReaderTarget) => {
-      trail.current.push(target);
-      setTrailTitle(target.title);
+      setTrail((prev) => [...prev, target]);
       signal({ lang: next.lang, title: next.title }, "read");
+      record("r");
       open(next, { replace: true });
     },
     [open, target, signal]
   );
 
   const goBack = useCallback(() => {
-    const prev = trail.current.pop();
-    setTrailTitle(trail.current.at(-1)?.title ?? null);
+    const prev = trail.at(-1);
+    setTrail((cur) => cur.slice(0, -1));
     if (prev) open(prev, { replace: true });
-  }, [open]);
+  }, [open, trail]);
 
   const onBodyClick = useCallback(
     (e: React.MouseEvent<HTMLDivElement>) => {
@@ -201,7 +217,22 @@ function ReaderSheet({
     minutes: 0,
   };
   const saved = isSaved(article.id);
+  const following = isFollowing(article.lang, article.title);
   const external = wikiUrl(target.lang, article.title);
+  const fullChain = [...trail, target];
+
+  const shareTrail = () => {
+    const url = trailLink(fullChain);
+    const chainText = fullChain.map((step) => step.title).join(" → ");
+    void shareText(
+      t("trail.title"),
+      t("trail.shareText", { chain: chainText }),
+      url,
+      t("trail.copied"),
+      t("share.failed"),
+      toast.show
+    );
+  };
 
   return (
     <>
@@ -240,7 +271,10 @@ function ReaderSheet({
             disabled={!view.article}
             onClick={() => {
               const nowSaved = toggleSave(article);
-              if (nowSaved) signal({ lang: article.lang, title: article.title }, "save");
+              if (nowSaved) {
+                signal({ lang: article.lang, title: article.title }, "save");
+                record("s");
+              }
               toast.show(nowSaved ? t("saved.savedToast") : t("saved.unsavedToast"));
             }}
           >
@@ -260,7 +294,7 @@ function ReaderSheet({
             type="button"
             className="icon-btn"
             aria-label={t("feed.share")}
-            onClick={() => shareArticle(article, t, toast.show)}
+            onClick={() => void shareCard(article, t, toast.show)}
           >
             <Share size={21} />
           </button>
@@ -308,7 +342,14 @@ function ReaderSheet({
             <article aria-busy={loadingBody}>
               {view.hero ? (
                 <div className="reader-hero">
-                  <img src={view.hero.src} alt="" width={view.hero.width} height={view.hero.height} />
+                  <img
+                    src={view.hero.src}
+                    alt=""
+                    width={view.hero.width}
+                    height={view.hero.height}
+                    decoding="async"
+                    crossOrigin="anonymous"
+                  />
                 </div>
               ) : loadingBody && !view.article ? (
                 <div className="skeleton !rounded-none" style={{ height: "26dvh" }} />
@@ -332,8 +373,43 @@ function ReaderSheet({
                       ))}
                     </div>
                   )}
+                  {view.fullFailed && (
+                    <div className="prose-wiki pt-4">
+                      <button type="button" className="btn" onClick={() => setAttempt((n) => n + 1)}>
+                        {t("feed.retry")}
+                      </button>
+                    </div>
+                  )}
                   <footer className="reader-foot">
-                    <p>{t("reader.license")}</p>
+                    <div className="reader-actions">
+                      <button
+                        type="button"
+                        className={`btn ${following ? "" : "btn-primary"}`}
+                        aria-pressed={following}
+                        onClick={() => {
+                          if (following) unfollow(article.lang, article.title);
+                          else follow({ lang: article.lang, title: article.title, thumb: article.image?.src, desc: article.description });
+                        }}
+                      >
+                        {following ? <Check size={16} aria-hidden="true" /> : <Plus size={16} aria-hidden="true" />}
+                        {following ? t("pages.following") : t("pages.follow")}
+                      </button>
+                      <button
+                        type="button"
+                        className="btn"
+                        onClick={() => {
+                          navigate(pageLink(article.lang, article.title));
+                        }}
+                      >
+                        <Network size={16} aria-hidden="true" /> {t("pages.deeper")}
+                      </button>
+                      {trail.length >= 2 && (
+                        <button type="button" className="btn" onClick={shareTrail}>
+                          <RouteIcon size={16} aria-hidden="true" /> {t("trail.share", { count: fullChain.length })}
+                        </button>
+                      )}
+                    </div>
+                    <p className="mt-6">{t("reader.license")}</p>
                     <p className="mt-2">
                       <a
                         className="underline decoration-accent decoration-2 underline-offset-4"

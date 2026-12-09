@@ -40,24 +40,10 @@
     <meta name="twitter:image" content="https://scroll.alexspark.es/scroll-og.png" />
 
     <link rel="preconnect" href="https://upload.wikimedia.org" crossorigin />
-    <link rel="dns-prefetch" href="https://en.wikipedia.org" />
+    <link rel="preconnect" href="https://en.wikipedia.org" crossorigin />
 
-    <!-- Resolve the theme before first paint so there is no flash. -->
-    <script>
-      (function () {
-        try {
-          var pref = localStorage.getItem("scroll.theme");
-          var light = window.matchMedia("(prefers-color-scheme: light)").matches;
-          var theme = pref === "light" || pref === "dark" ? pref : light ? "light" : "dark";
-          var root = document.documentElement;
-          root.setAttribute("data-theme", theme);
-          root.style.colorScheme = theme;
-          document
-            .querySelector('meta[name="theme-color"]')
-            .setAttribute("content", theme === "light" ? "#F4EFE4" : "#16130F");
-        } catch (e) {}
-      })();
-    </script>
+    <!-- Resolve the theme before first paint so there is no flash (externalized for strict CSP). -->
+    <script src="/theme-init.js"></script>
   </head>
   <body>
     <div id="root"></div>
@@ -67,6 +53,8 @@
       defer
       src="https://cloud.umami.is/script.js"
       data-website-id="5cadc2b9-6cbe-4abd-bb47-f8d5eca921a0"
+      data-exclude-search="true"
+      data-do-not-track="true"
     ></script>
   </body>
 </html>

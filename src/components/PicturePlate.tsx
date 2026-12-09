@@ -36,6 +36,7 @@ export const PicturePlate = memo(function PicturePlate({ picture, index, active,
                 width={picture.width}
                 height={picture.height}
                 decoding="async"
+                crossOrigin="anonymous"
                 onError={() => setFailed(true)}
                 draggable={false}
               />

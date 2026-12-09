@@ -4,6 +4,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
@@ -26,6 +27,7 @@ export interface SavedArticle {
 const KEY = "scroll.saved.v2";
 const LEGACY_KEY = "savedArticles";
 const LISTS_KEY = "scroll.lists.v1";
+const MAX_SAVED = 1000;
 
 type LegacySaved = {
   title?: string;
@@ -36,11 +38,12 @@ type LegacySaved = {
 
 /** v1 stored whole article HTML in localStorage and had no language. Slim it down. */
 function migrate(): SavedArticle[] {
-  const legacy = storage.get<LegacySaved[]>(LEGACY_KEY, []);
+  const legacy = storage.get<unknown>(LEGACY_KEY, []);
   if (!Array.isArray(legacy) || legacy.length === 0) return [];
   const now = Date.now();
-  const out = legacy
+  const out = (legacy as LegacySaved[])
     .filter((a) => a && typeof a.title === "string")
+    .slice(0, MAX_SAVED)
     .map((a, i): SavedArticle => ({
       id: articleId("en", a.title!),
       lang: "en",
@@ -58,11 +61,19 @@ function migrate(): SavedArticle[] {
 }
 
 function load(): SavedArticle[] {
-  const stored = storage.get<SavedArticle[] | null>(KEY, null);
+  const stored = storage.get<unknown>(KEY, null);
   if (Array.isArray(stored)) {
-    return stored.filter((a) => a && typeof a.title === "string" && isLang(a.lang));
+    return (stored as SavedArticle[])
+      .filter((a) => a && typeof a === "object" && typeof a.title === "string" && isLang(a.lang))
+      .slice(0, MAX_SAVED);
   }
   return migrate();
+}
+
+function loadLists(): string[] {
+  const raw = storage.get<unknown>(LISTS_KEY, []);
+  if (!Array.isArray(raw)) return [];
+  return raw.filter((x): x is string => typeof x === "string" && x.trim().length > 0).map((x) => x.trim().slice(0, 40));
 }
 
 interface SavedContextValue {
@@ -72,6 +83,7 @@ interface SavedContextValue {
   toggleRead: (id: string) => void;
   remove: (id: string) => void;
   restore: (item: SavedArticle) => void;
+  restoreMany: (items: SavedArticle[]) => void;
   clear: () => void;
   /** Collections: every name in use, including empty ones. */
   lists: string[];
@@ -84,28 +96,36 @@ const SavedContext = createContext<SavedContextValue | null>(null);
 
 export function SavedProvider({ children }: { children: ReactNode }) {
   const [saved, setSaved] = useState<SavedArticle[]>(load);
-  const [extraLists, setExtraLists] = useState<string[]>(() => storage.get<string[]>(LISTS_KEY, []));
+  const [extraLists, setExtraLists] = useState<string[]>(loadLists);
 
   const commit = useCallback((next: SavedArticle[]) => {
-    storage.set(KEY, next);
-    return next;
+    const trimmed = next.slice(0, MAX_SAVED);
+    storage.set(KEY, trimmed);
+    return trimmed;
   }, []);
 
-  // Keep several open tabs in step.
+  // Keep several open tabs in step (both saved articles and collections).
   useEffect(() => {
     const onStorage = (e: StorageEvent) => {
       if (e.key === KEY) setSaved(load());
+      if (e.key === LISTS_KEY) setExtraLists(loadLists());
     };
     window.addEventListener("storage", onStorage);
     return () => window.removeEventListener("storage", onStorage);
   }, []);
 
   const ids = useMemo(() => new Set(saved.map((a) => a.id)), [saved]);
+  const idsRef = useRef(ids);
+  useEffect(() => {
+    idsRef.current = ids;
+  }, [ids]);
+
   const isSaved = useCallback((id: string) => ids.has(id), [ids]);
 
+  // Ref-backed so toggleSave keeps a stable reference and doesn't break React.memo on feed plates.
   const toggleSave = useCallback(
     (article: Article) => {
-      const exists = ids.has(article.id);
+      const exists = idsRef.current.has(article.id);
       setSaved((prev) =>
         commit(
           exists
@@ -121,13 +141,13 @@ export function SavedProvider({ children }: { children: ReactNode }) {
                   savedAt: Date.now(),
                   read: false,
                 },
-                ...prev,
+                ...prev.filter((a) => a.id !== article.id),
               ]
         )
       );
       return !exists;
     },
-    [ids, commit]
+    [commit]
   );
 
   const toggleRead = useCallback(
@@ -151,12 +171,30 @@ export function SavedProvider({ children }: { children: ReactNode }) {
     [commit]
   );
 
-  const clear = useCallback(() => setSaved(commit([])), [commit]);
+  const restoreMany = useCallback(
+    (items: SavedArticle[]) => {
+      if (items.length === 0) return;
+      setSaved((prev) => {
+        const existing = new Set(prev.map((a) => a.id));
+        const fresh = items.filter((i) => !existing.has(i.id));
+        if (fresh.length === 0) return prev;
+        return commit([...prev, ...fresh].sort((a, b) => b.savedAt - a.savedAt));
+      });
+    },
+    [commit]
+  );
+
+  const clear = useCallback(() => {
+    setSaved(commit([]));
+    setExtraLists([]);
+    storage.remove(LISTS_KEY);
+  }, [commit]);
 
   const lists = useMemo(
     () => [...new Set([...extraLists, ...saved.map((a) => a.list).filter((l): l is string => !!l)])],
     [extraLists, saved]
   );
+
   const addList = useCallback((name: string) => {
     const n = name.trim().slice(0, 40);
     if (!n) return;
@@ -166,6 +204,7 @@ export function SavedProvider({ children }: { children: ReactNode }) {
       return next;
     });
   }, []);
+
   const deleteList = useCallback(
     (name: string) => {
       setExtraLists((prev) => {
@@ -177,15 +216,31 @@ export function SavedProvider({ children }: { children: ReactNode }) {
     },
     [commit]
   );
+
   const setList = useCallback(
-    (id: string, list?: string) =>
-      setSaved((prev) => commit(prev.map((a) => (a.id === id ? { ...a, list } : a)))),
+    (id: string, list?: string) => {
+      const clean = list?.trim().slice(0, 40) || undefined;
+      setSaved((prev) => commit(prev.map((a) => (a.id === id ? { ...a, list: clean } : a))));
+    },
     [commit]
   );
 
   const value = useMemo(
-    () => ({ saved, isSaved, toggleSave, toggleRead, remove, restore, clear, lists, addList, deleteList, setList }),
-    [saved, isSaved, toggleSave, toggleRead, remove, restore, clear, lists, addList, deleteList, setList]
+    () => ({
+      saved,
+      isSaved,
+      toggleSave,
+      toggleRead,
+      remove,
+      restore,
+      restoreMany,
+      clear,
+      lists,
+      addList,
+      deleteList,
+      setList,
+    }),
+    [saved, isSaved, toggleSave, toggleRead, remove, restore, restoreMany, clear, lists, addList, deleteList, setList]
   );
 
   return <SavedContext.Provider value={value}>{children}</SavedContext.Provider>;

@@ -7,6 +7,7 @@ import {
   isArticleTitle,
   pageToArticle,
   resizeThumb,
+  stripTags,
   type Article,
   type FeedPage,
   type LangCode,
@@ -78,6 +79,8 @@ function DiscoverBody({
   const events = (feed.onthisday ?? []).filter((e) => e.pages?.length).slice(0, 6);
   const picture = feed.image;
   const pictureSrc = picture?.thumbnail?.source ? resizeThumb(picture.thumbnail.source, 1100) : undefined;
+  const pictureDesc = picture?.description?.text ? stripTags(picture.description.text).trim() : "";
+  const pictureArtist = picture?.artist?.text ? stripTags(picture.artist.text).trim() : "";
 
   const openPage = (p: FeedPage) => {
     const a = pageToArticle(p, lang);
@@ -108,6 +111,7 @@ function DiscoverBody({
                   <img
                     src={resizeThumb(featured.image.src, 960)}
                     alt=""
+                    crossOrigin="anonymous"
                     className="aspect-[4/3] w-full object-cover transition-transform duration-700 ease-out group-hover:scale-[1.025] motion-reduce:transition-none"
                     fetchPriority="high"
                   />
@@ -202,13 +206,14 @@ function DiscoverBody({
           <figure className="m-0 grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] lg:items-end lg:gap-10">
             <img
               src={pictureSrc}
-              alt={picture.description?.text ?? picture.title}
+              alt={pictureDesc || picture.title}
               loading="lazy"
+              crossOrigin="anonymous"
               className="max-h-[70dvh] w-full rounded-[22px] bg-raised object-cover"
             />
             <figcaption className="max-w-[42ch] text-[0.9375rem] leading-relaxed text-muted">
-              {picture.description?.text}
-              {picture.artist?.text && <span className="mt-2 block text-ink-2">{picture.artist.text}</span>}
+              {pictureDesc}
+              {pictureArtist && <span className="mt-2 block text-ink-2">{pictureArtist}</span>}
             </figcaption>
           </figure>
         </section>

@@ -1,7 +1,21 @@
-import { memo, useRef, useState } from "react";
+import { memo, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { BookOpen, Bookmark, ChevronDown, ChevronRight, ChevronUp, Heart, Network, Share, Sparkles, Volume2, VolumeX } from "lucide-react";
-import type { Article } from "../lib/wiki";
+import {
+  BookOpen,
+  Bookmark,
+  ChevronDown,
+  ChevronRight,
+  ChevronUp,
+  Heart,
+  Link2,
+  MinusCircle,
+  Network,
+  Share,
+  Sparkles,
+  Volume2,
+  VolumeX,
+} from "lucide-react";
+import { cleanHook, type Article } from "../lib/wiki";
 import { initialOf, toneFor } from "../lib/tone";
 import { hash } from "../lib/hash";
 import { TopicIcon } from "./TopicIcon";
@@ -29,6 +43,8 @@ interface PlateProps {
   onStep: (delta: number) => void;
   onDeeper: (a: Article) => void;
   onTopic: (topic: string) => void;
+  onFromPage?: (lang: Article["lang"], title: string) => void;
+  onLess?: (a: Article) => void;
   /** Read-aloud mode (hidden where the browser has no speech synthesis). */
   canListen: boolean;
   listening: boolean;
@@ -49,7 +65,7 @@ function WhyTopic({ topic, onTopic }: { topic: string; onTopic: (topic: string) 
       title={t("feed.why.topic", { topic: name })}
     >
       <span className="topic-dot" aria-hidden="true">
-        {img ? <img src={img} alt="" decoding="async" /> : <TopicIcon topic={topic} size={12} />}
+        {img ? <img src={img} alt="" decoding="async" crossOrigin="anonymous" /> : <TopicIcon topic={topic} size={12} />}
       </span>
       {name}
       <ChevronRight size={14} aria-hidden="true" className="topic-go" />
@@ -73,6 +89,8 @@ export const Plate = memo(function Plate({
   onStep,
   onDeeper,
   onTopic,
+  onFromPage,
+  onLess,
   canListen,
   listening,
   onListen,
@@ -80,11 +98,12 @@ export const Plate = memo(function Plate({
   const { t } = useTranslation();
   const [imageFailed, setImageFailed] = useState(false);
   const hasImage = !!article.image && !imageFailed;
-  const quote = !hasImage && hash(article.title) % 3 === 0 ? pullQuote(article.extract) : null;
+  const hook = useMemo(() => cleanHook(article.extract), [article.extract]);
+  const quote = !hasImage && hash(article.title) % 3 === 0 ? pullQuote(hook) : null;
 
   // Double-tap anywhere on the plate to save, like a double-tap to like.
   const [burst, setBurst] = useState<{ x: number; y: number; n: number } | null>(null);
-  const tap = useRef<{ x: number; y: number; t: number; moved: boolean } | null>(null);
+  const tap = useRef<{ x: number; y: number; t: number } | null>(null);
   const down = useRef<{ x: number; y: number } | null>(null);
   const onPointerDown = (e: React.PointerEvent) => {
     down.current = { x: e.clientX, y: e.clientY };
@@ -103,9 +122,11 @@ export const Plate = memo(function Plate({
       if (!saved) onSave(article);
       navigator.vibrate?.(12);
     } else {
-      tap.current = { x: e.clientX, y: e.clientY, t: now, moved: false };
+      tap.current = { x: e.clientX, y: e.clientY, t: now };
     }
   };
+
+  const linkFrom = article.source?.kind === "link" ? article.source.from : undefined;
 
   return (
     <section
@@ -131,6 +152,7 @@ export const Plate = memo(function Plate({
                 width={article.image!.width}
                 height={article.image!.height}
                 decoding="async"
+                crossOrigin="anonymous"
                 fetchPriority={active ? "high" : "auto"}
                 onError={() => setImageFailed(true)}
                 draggable={false}
@@ -143,10 +165,23 @@ export const Plate = memo(function Plate({
             <div className="plate-scrim" aria-hidden="true" />
 
             <div className="plate-meta">
-              {whyText && (whyKind === "topic" || whyKind === "day") ? (
+              {whyText && (whyKind === "topic" || whyKind === "day" || whyKind === "link") ? (
                 <span className="plate-why-row">
                   {whyKind === "topic" && article.topic ? (
                     <WhyTopic topic={article.topic} onTopic={onTopic} />
+                  ) : whyKind === "link" && linkFrom && onFromPage ? (
+                    <button
+                      type="button"
+                      className="topic-pill"
+                      onClick={() => onFromPage(article.lang, linkFrom)}
+                      title={whyText}
+                    >
+                      <span className="topic-dot" aria-hidden="true">
+                        <Link2 size={13} />
+                      </span>
+                      <span className="max-w-[160px] truncate">{linkFrom}</span>
+                      <ChevronRight size={14} aria-hidden="true" className="topic-go" />
+                    </button>
                   ) : (
                     <>
                       <Sparkles size={14} aria-hidden="true" className="plate-chip" />
@@ -157,9 +192,20 @@ export const Plate = memo(function Plate({
               ) : (
                 <span />
               )}
-              <span className="flex items-center gap-3">
+              <span className="flex items-center gap-2.5">
                 {article.minutes > 0 && (
                   <span className="plate-chip plate-time">{t("feed.readTime", { count: article.minutes })}</span>
+                )}
+                {onLess && active && (
+                  <button
+                    type="button"
+                    className="plate-chip plate-listen"
+                    aria-label={t("feed.lessLikeThis")}
+                    title={t("feed.lessLikeThis")}
+                    onClick={() => onLess(article)}
+                  >
+                    <MinusCircle size={18} />
+                  </button>
                 )}
                 {canListen && active && (
                   <button
@@ -203,13 +249,15 @@ export const Plate = memo(function Plate({
                   {article.description}
                 </p>
               )}
-              {!quote && (
-                <p
-                  className="plate-extract rise"
+              {!quote && hook && (
+                <button
+                  type="button"
+                  className="plate-extract plate-extract-btn rise"
                   style={{ "--d": 2 } as React.CSSProperties}
+                  onClick={() => onRead(article)}
                 >
-                  {article.extract}
-                </p>
+                  {hook}
+                </button>
               )}
             </div>
           </article>

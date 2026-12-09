@@ -90,7 +90,6 @@
     background: var(--bg);
     font-size: 1rem;
     line-height: 1.5;
-    text-rendering: optimizeLegibility;
     -webkit-font-smoothing: antialiased;
     font-synthesis: none;
   }
@@ -101,10 +100,6 @@
 
   h1, h2, h3, h4 {
     text-wrap: balance;
-  }
-
-  p {
-    text-wrap: pretty;
   }
 
   ::selection {
@@ -599,6 +594,7 @@
   justify-content: center;
   scroll-snap-align: start;
   scroll-snap-stop: always;
+  contain: strict;
 }
 
 .plate {
@@ -755,6 +751,10 @@
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
+.plate-extract-btn {
+  width: 100%;
+  text-align: left;
+}
 
 /* Action column */
 .plate-actions {
@@ -852,20 +852,17 @@
   }
 }
 
-/* The one authored moment: each plate arrives. Image settles, type rises. */
+/* The one authored moment: each plate arrives. Image settles, type rises (compositor-only). */
 .rise {
   opacity: 0;
   transform: translateY(18px);
-  filter: blur(6px);
   transition:
-    opacity 700ms var(--ease-out) calc(var(--d, 0) * 90ms + 140ms),
-    transform 900ms var(--ease-out) calc(var(--d, 0) * 90ms + 140ms),
-    filter 700ms var(--ease-out) calc(var(--d, 0) * 90ms + 140ms);
+    opacity 540ms var(--ease-out) calc(var(--d, 0) * 80ms + 100ms),
+    transform 720ms var(--ease-out) calc(var(--d, 0) * 80ms + 100ms);
 }
 .feed-item[data-active="true"] .rise {
   opacity: 1;
   transform: none;
-  filter: none;
 }
 
 .swipe-hint {
@@ -888,7 +885,7 @@
   animation: hint-in 600ms var(--ease-out) 1200ms both, hint-out 500ms ease 6.5s forwards;
 }
 .swipe-hint svg {
-  animation: bob 1.6s var(--ease-in-out) infinite;
+  animation: bob 1.6s var(--ease-in-out) 4;
 }
 @keyframes hint-in {
   from {
@@ -1064,6 +1061,11 @@
   word-spacing: var(--read-word, 0);
   color: var(--ink);
   overflow-wrap: break-word;
+  font-synthesis: style;
+}
+.prose-wiki > section {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 320px;
 }
 .prose-wiki section > :first-child {
   margin-top: 0;
@@ -1698,8 +1700,7 @@
   gap: 6px;
   padding: 3px 12px 3px 3px;
   border-radius: 999px;
-  background: oklch(1 0 0 / 0.16);
-  backdrop-filter: blur(10px);
+  background: oklch(0.12 0.01 60 / 0.62);
   color: var(--plate-ink);
   font-weight: 700;
   text-shadow: none;
@@ -1865,7 +1866,8 @@ html[data-read-font="dyslexic"][data-read-size="s"] .plate-extract { --read-scal
 /* Page profile screen */
 .plate-hero .plate-img {
   filter: blur(10px) saturate(1.15);
-  scale: 1.1;
+  transform: scale(1.1);
+  transition: none;
 }
 .hero-avatar {
   display: grid;
@@ -2045,7 +2047,80 @@ html[data-theme="dark"] .world-map .leaflet-tile-pane {
   object-fit: cover;
 }
 .world-pin:hover {
-  transform: scale(1.12);
+  scale: 1.12;
+}
+
+/* Reader footer actions */
+.reader-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+/* Wordle-style daily result tiles */
+.daily-tiles {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 20px;
+}
+.daily-tile {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  font-weight: 700;
+  font-size: 1rem;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--muted);
+}
+.daily-tile[data-hit="true"] {
+  background: var(--accent);
+  border-color: transparent;
+  color: var(--on-accent);
+}
+
+/* Settings toggle rows */
+.setting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 18px;
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+.switch {
+  position: relative;
+  flex: none;
+  width: 50px;
+  height: 30px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--raised);
+  transition: background-color 180ms ease, border-color 180ms ease;
+}
+.switch::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  background: var(--ink);
+  transition: transform 200ms var(--ease-out), background-color 180ms ease;
+}
+.switch[aria-checked="true"] {
+  background: var(--accent);
+  border-color: transparent;
+}
+.switch[aria-checked="true"]::after {
+  transform: translateX(20px);
+  background: var(--on-accent);
 }
 .tl {
   position: relative;

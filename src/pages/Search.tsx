@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Search as SearchIcon, X } from "lucide-react";
-import { fetchSearch, isArticleTitle, pageToArticle, type Article } from "../lib/wiki";
+import { fetchSearch, isArticleTitle, pageToArticle, type Article, type LangCode } from "../lib/wiki";
 import { useLang } from "../lib/useLang";
 import { useFeatured } from "../lib/useFeatured";
 import { storage } from "../lib/storage";
@@ -11,6 +11,12 @@ import { useReader } from "../state/reader";
 
 const RECENT_KEY = "scroll.recent";
 
+function loadRecent(): string[] {
+  const raw = storage.get<unknown>(RECENT_KEY, []);
+  if (!Array.isArray(raw)) return [];
+  return raw.filter((x): x is string => typeof x === "string" && x.trim().length > 0).slice(0, 8);
+}
+
 type Results =
   | { status: "idle" }
   | { status: "loading" }
@@ -19,6 +25,7 @@ type Results =
 
 interface Outcome {
   query: string;
+  lang: LangCode;
   items?: Article[];
 }
 
@@ -28,7 +35,7 @@ export default function Search() {
   const { open } = useReader();
   const [query, setQuery] = useState("");
   const [outcome, setOutcome] = useState<Outcome | null>(null);
-  const [recent, setRecent] = useState<string[]>(() => storage.get<string[]>(RECENT_KEY, []));
+  const [recent, setRecent] = useState<string[]>(loadRecent);
   const input = useRef<HTMLInputElement>(null);
   const { state: featured } = useFeatured();
 
@@ -52,9 +59,9 @@ export default function Search() {
     const ctrl = new AbortController();
     const timer = window.setTimeout(() => {
       fetchSearch(lang, q, ctrl.signal)
-        .then((items) => setOutcome({ query: q, items }))
+        .then((items) => setOutcome({ query: q, lang, items }))
         .catch((e: Error) => {
-          if (e.name !== "AbortError") setOutcome({ query: q });
+          if (e.name !== "AbortError") setOutcome({ query: q, lang });
         });
     }, 320);
     return () => {
@@ -64,23 +71,24 @@ export default function Search() {
   }, [q, lang]);
 
   // Idle with no query; otherwise whatever the latest answer is (dimmed while stale).
-  const stale = !!outcome && outcome.query !== q;
+  const stale = !!outcome && (outcome.query !== q || outcome.lang !== lang);
   const results: Results = !q
     ? { status: "idle" }
-    : !outcome
+    : !outcome || outcome.lang !== lang
       ? { status: "loading" }
       : outcome.items
         ? { status: "done", query: outcome.query, items: outcome.items }
         : { status: "error" };
 
   const remember = (term: string) => {
-    const q = term.trim();
-    if (!q) return;
-    const next = [q, ...recent.filter((r) => r.toLowerCase() !== q.toLowerCase())].slice(0, 8);
+    const clean = term.trim();
+    if (!clean) return;
+    const next = [clean, ...recent.filter((r) => r.toLowerCase() !== clean.toLowerCase())].slice(0, 8);
     setRecent(next);
     storage.set(RECENT_KEY, next);
   };
 
+  const trendingLang = featured.status === "ready" ? featured.data.lang : lang;
   const trending =
     featured.status === "ready"
       ? (featured.data.feed.mostread?.articles ?? []).filter((p) => isArticleTitle(p.title)).slice(0, 8)
@@ -108,7 +116,11 @@ export default function Search() {
             ref={input}
             type="search"
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => {
+              const next = e.target.value;
+              setQuery(next);
+              if (!next.trim()) setOutcome(null);
+            }}
             placeholder={t("search.placeholder")}
             aria-label={t("search.placeholder")}
             enterKeyHint="search"
@@ -124,6 +136,7 @@ export default function Search() {
               aria-label={t("search.clear")}
               onClick={() => {
                 setQuery("");
+                setOutcome(null);
                 input.current?.focus();
               }}
             >
@@ -208,13 +221,13 @@ export default function Search() {
                 </h2>
                 <ol className="m-0 list-none p-0">
                   {trending.map((p, i) => {
-                    const a = pageToArticle(p, lang);
+                    const a = pageToArticle(p, trendingLang);
                     return (
                       <li key={p.title} className="border-b border-line">
                         <button
                           type="button"
                           className="row-open w-full items-center !py-3.5"
-                          onClick={() => open({ lang, title: a.title })}
+                          onClick={() => open({ lang: trendingLang, title: a.title })}
                         >
                           <span className="w-7 flex-none text-center font-display text-2xl text-muted tnum">{i + 1}</span>
                           <Thumb article={a} size={48} />

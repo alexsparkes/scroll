@@ -8,13 +8,17 @@ import { withQuizzes, type Entry } from "../lib/entries";
 import { useBatchFeed } from "../lib/useBatchFeed";
 import { useLang } from "../lib/useLang";
 import { useProfile } from "../state/profile";
-import type { Article } from "../lib/wiki";
+import type { Article, LangCode } from "../lib/wiki";
 
 /** Surprise me: a feed drawn from what you like least, so you don't live in a bubble. */
 export default function Surprise() {
+  const lang = useLang();
+  return <SurpriseInner key={lang} lang={lang} />;
+}
+
+function SurpriseInner({ lang }: { lang: LangCode }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const lang = useLang();
   const level = useQuizLevel();
   const { profile } = useProfile();
   const [activeIndex, setActiveIndex] = useState(0);
@@ -38,7 +42,7 @@ export default function Surprise() {
     <PlateFeed
       entries={entries}
       loading={loading}
-      failed={failed && entries.length === 0}
+      failed={failed}
       loadMore={entries.length ? loadMore : undefined}
       retry={retry}
       activeIndex={activeIndex}

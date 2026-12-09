@@ -1,16 +1,22 @@
 import {
-  FEED_PROPS,
   action,
+  feedProps,
   feedWorthy,
   fetchRandomBatch,
+  fetchRelated,
   type Article,
   type LangCode,
   type RawPage,
 } from "./wiki";
 import { topicFromLabel, topicSearch, type TopicId } from "./topics";
 import { sampleTopics, shuffle, type Mode, type Profile } from "./profile";
+import { getSettings } from "../state/settings";
 
 type Pages = { query?: { pages?: RawPage[] } };
+
+/** Cache outgoing link lists per `lang:seed` so PageView/feed pagination never re-fetches 500 links. */
+const linkCache = new Map<string, string[]>();
+const LINK_CACHE_MAX = 40;
 
 /** Random articles of one interest, via Wikipedia's own topic classifier. */
 export async function fetchTopicBatch(
@@ -26,8 +32,8 @@ export async function fetchTopicBatch(
       gsrsearch: `articletopic:${topicSearch(topic)}`,
       gsrnamespace: 0,
       gsrsort: "random",
-      gsrlimit: Math.min(20, limit * 2 + 1),
-      ...FEED_PROPS,
+      gsrlimit: Math.min(20, Math.max(8, limit * 2 + 2)),
+      ...feedProps(),
     },
     signal
   );
@@ -36,24 +42,51 @@ export async function fetchTopicBatch(
     .map((a) => ({ ...a, topic, source: { kind: "topic", topic } }));
 }
 
-/** Articles that the seed article links to: the rabbit hole. */
+/**
+ * Articles semantically related to `seed`: uses Wikipedia's fast 1-request
+ * `rest_v1/page/related` first, then falls back to cached outgoing links when
+ * digging deeper on a PageView.
+ */
 export async function fetchLinkedBatch(
   lang: LangCode,
   seed: string,
   limit: number,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  options?: { seen?: Set<string>; deepFallback?: boolean }
 ): Promise<Article[]> {
-  const links = await action<{ query?: { pages?: { links?: { title: string }[] }[] } }>(
-    lang,
-    { prop: "links", titles: seed, redirects: 1, pllimit: "max", plnamespace: 0 },
-    signal
-  );
-  const titles = (links.query?.pages?.[0]?.links ?? []).map((l) => l.title);
+  const seen = options?.seen;
+  try {
+    const related = await fetchRelated(lang, seed, signal);
+    const fresh = seen ? related.filter((a) => !seen.has(a.id)) : related;
+    if (fresh.length >= Math.min(limit, 4) || !options?.deepFallback) {
+      return fresh
+        .slice(0, limit)
+        .map((a) => ({ ...a, source: { kind: "link", from: seed } }));
+    }
+  } catch (e) {
+    if ((e as Error).name === "AbortError") throw e;
+  }
+
+  // Fallback for deeper pagination beyond the ~20 REST related articles.
+  const key = `${lang}:${seed}`;
+  let titles = linkCache.get(key);
+  if (!titles) {
+    const links = await action<{ query?: { pages?: { links?: { title: string }[] }[] } }>(
+      lang,
+      { prop: "links", titles: seed, redirects: 1, pllimit: "max", plnamespace: 0 },
+      signal
+    );
+    titles = (links.query?.pages?.[0]?.links ?? []).map((l) => l.title);
+    linkCache.set(key, titles);
+    if (linkCache.size > LINK_CACHE_MAX) linkCache.delete(linkCache.keys().next().value!);
+  }
   if (titles.length === 0) return [];
-  const picked = shuffle(titles).slice(0, Math.min(20, limit * 3));
+  const remaining = seen ? titles.filter((t) => !seen.has(`${lang}:${t}`)) : titles;
+  if (remaining.length === 0) return [];
+  const picked = shuffle(remaining).slice(0, Math.min(20, limit * 2 + 4));
   const data = await action<Pages>(
     lang,
-    { titles: picked.join("|"), redirects: 1, ...FEED_PROPS },
+    { titles: picked.join("|"), redirects: 1, ...feedProps() },
     signal
   );
   return feedWorthy(data.query?.pages ?? [], lang)
@@ -68,10 +101,12 @@ const PLANS: Record<Mode, { topic: number; link: number; random: number }> = {
 };
 
 const BATCH = 18;
+const MAX_TOPICS_PER_BATCH = 3;
 
 /**
- * One feed batch, mixed from three sources: topics you like, links from what
- * you saved or read, and pure random (always, so you never end up in a bubble).
+ * One feed batch, mixed from three sources: topics you like (capped to 3 API
+ * requests per batch), semantic related pages from what you saved/followed,
+ * and pure random (always, so you never end up in a bubble).
  */
 export async function fetchMixedBatch(
   lang: LangCode,
@@ -82,7 +117,7 @@ export async function fetchMixedBatch(
     return fetchRandomBatch(lang, signal);
   }
 
-  const plan = PLANS[profile.mode];
+  const plan = PLANS[profile.mode] ?? PLANS.balanced;
   // Followed pages first: they are the strongest signal of what you want more of.
   const seeds = [...profile.following, ...profile.interests].filter((i) => i.lang === lang).slice(0, 10);
   const linkShare = seeds.length ? plan.link : 0;
@@ -92,20 +127,31 @@ export async function fetchMixedBatch(
 
   const jobs: Promise<Article[]>[] = [];
 
-  const perTopic = new Map<TopicId, number>();
-  for (const t of sampleTopics(profile.weights, nTopic)) perTopic.set(t, (perTopic.get(t) ?? 0) + 1);
-  for (const [topic, n] of perTopic) jobs.push(fetchTopicBatch(lang, topic, n, signal));
+  // Sample up to 3 distinct topics weighted by taste to keep per-batch requests to 4-5 total.
+  const sampled = sampleTopics(profile.weights, nTopic);
+  const counts = new Map<TopicId, number>();
+  for (const t of sampled) counts.set(t, (counts.get(t) ?? 0) + 1);
+  const topTopics = [...counts.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, MAX_TOPICS_PER_BATCH);
+
+  if (topTopics.length > 0) {
+    const totalPicked = topTopics.reduce((acc, [, n]) => acc + n, 0);
+    for (const [topic, count] of topTopics) {
+      const share = Math.max(2, Math.round((count / totalPicked) * nTopic));
+      jobs.push(fetchTopicBatch(lang, topic, share, signal));
+    }
+  }
 
   if (nLink > 0) {
-    // Favour recent interests, but not exclusively.
-    const chosen = shuffle(seeds.slice(0, 6)).slice(0, 2);
+    const chosen = shuffle(seeds.slice(0, 6)).slice(0, 1);
     for (const seed of chosen) {
-      jobs.push(fetchLinkedBatch(lang, seed.title, Math.ceil(nLink / chosen.length), signal));
+      jobs.push(fetchLinkedBatch(lang, seed.title, nLink, signal));
     }
   }
 
   jobs.push(
-    fetchRandomBatch(lang, signal, nRandom + 4).then((list) =>
+    fetchRandomBatch(lang, signal, nRandom + 6).then((list) =>
       list.slice(0, nRandom).map((a) => ({ ...a, source: { kind: "random" as const } }))
     )
   );
@@ -123,12 +169,13 @@ export async function fetchMixedBatch(
 /** Batches from the topics you care about least (plus a pinch of random), to break the bubble. */
 export async function fetchSurpriseBatch(lang: LangCode, profile: Profile, signal?: AbortSignal): Promise<Article[]> {
   const far = (Object.entries(profile.weights) as [TopicId, number][])
+    .filter(([, w]) => w > 0) // Respect explicitly muted (0-weight) topics.
     .sort((a, b) => a[1] - b[1])
     .slice(0, 8)
     .map(([id]) => id);
-  const chosen = shuffle(far).slice(0, 4);
+  const chosen = shuffle(far).slice(0, 3);
   const jobs = [
-    ...chosen.map((t) => fetchTopicBatch(lang, t, 4, signal)),
+    ...chosen.map((t) => fetchTopicBatch(lang, t, 5, signal)),
     fetchRandomBatch(lang, signal, 8).then((l) => l.slice(0, 4)),
   ];
   const settled = await Promise.allSettled(jobs);
@@ -137,7 +184,8 @@ export async function fetchSurpriseBatch(lang: LangCode, profile: Profile, signa
     const fail = settled.find((r) => r.status === "rejected") as PromiseRejectedResult | undefined;
     if (fail) throw fail.reason;
   }
-  return shuffle(list);
+  const seen = new Set<string>();
+  return shuffle(list).filter((a) => (seen.has(a.id) ? false : (seen.add(a.id), true)));
 }
 
 /* ───────────────────────────── Helpers for the quiz ───────────────────────────── */
@@ -147,6 +195,7 @@ export async function fetchTileImages(
   titles: readonly string[],
   signal?: AbortSignal
 ): Promise<Record<string, string>> {
+  if (titles.length === 0) return {};
   const data = await action<{
     query?: {
       normalized?: { from: string; to: string }[];
@@ -177,12 +226,13 @@ export async function fetchTileImages(
   return out;
 }
 
-/** What topics is this article about? Asks Wikimedia's topic model. Best effort. */
+/** What topics is this article about? Asks Wikimedia's topic model (when enabled). Best effort. */
 export async function classifyArticle(
   lang: string,
   title: string,
   signal?: AbortSignal
 ): Promise<TopicId[]> {
+  if (!getSettings().remoteClassify) return [];
   try {
     const res = await fetch(
       "https://api.wikimedia.org/service/lw/inference/v1/models/outlink-topic-model:predict",

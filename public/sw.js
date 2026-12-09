@@ -1,52 +1,87 @@
-/* Scroll service worker: keeps the app, recent articles and their pictures available offline. */
-const VERSION = "v1";
+/* Scroll service worker: keeps the app shell, recent articles and their pictures available offline. */
+const VERSION = "v2";
 const SHELL = `scroll-shell-${VERSION}`;
+const ASSETS = `scroll-assets-${VERSION}`;
 const IMAGES = `scroll-img-${VERSION}`;
+const READER = `scroll-reader-${VERSION}`;
 const API = `scroll-api-${VERSION}`;
+const ALL = [SHELL, ASSETS, IMAGES, READER, API];
+
+const ALLOWED_WIKI = /^(en|es|fr|de|pt|it|ja)\.wikipedia\.org$/;
+const SHELL_URLS = ["/", "/theme-init.js", "/manifest.webmanifest", "/scroll-logo.svg"];
+const trimming = new Map();
 
 self.addEventListener("install", (e) => {
-  e.waitUntil(caches.open(SHELL).then((c) => c.add("/")).then(() => self.skipWaiting()));
+  e.waitUntil(
+    caches
+      .open(SHELL)
+      .then((c) => c.addAll(SHELL_URLS))
+      .then(() => self.skipWaiting())
+  );
 });
 
 self.addEventListener("activate", (e) => {
   e.waitUntil(
     caches
       .keys()
-      .then((keys) => Promise.all(keys.filter((k) => ![SHELL, IMAGES, API].includes(k)).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => !ALL.includes(k)).map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
 
-async function trim(name, max) {
-  const cache = await caches.open(name);
-  const keys = await cache.keys();
-  for (const k of keys.slice(0, Math.max(0, keys.length - max))) await cache.delete(k);
+function trim(name, max) {
+  if (trimming.has(name)) return trimming.get(name);
+  const job = (async () => {
+    try {
+      const cache = await caches.open(name);
+      const keys = await cache.keys();
+      for (const k of keys.slice(0, Math.max(0, keys.length - max))) {
+        await cache.delete(k);
+      }
+    } catch {
+      /* ignore quota or eviction errors */
+    } finally {
+      trimming.delete(name);
+    }
+  })();
+  trimming.set(name, job);
+  return job;
 }
 
-async function networkFirst(req, name, max) {
-  const cache = await caches.open(name);
+function store(e, name, req, res, max) {
+  const clone = res.clone();
+  e.waitUntil(
+    caches
+      .open(name)
+      .then((c) => c.put(req, clone))
+      .then(() => (max ? trim(name, max) : undefined))
+      .catch(() => {})
+  );
+}
+
+async function networkFirst(e, req, name, max) {
   try {
     const res = await fetch(req);
-    if (res.ok) {
-      cache.put(req, res.clone());
-      trim(name, max);
+    if (res.ok && res.type !== "opaque") {
+      store(e, name, req, res, max);
     }
     return res;
   } catch (err) {
+    const cache = await caches.open(name);
     const hit = await cache.match(req);
     if (hit) return hit;
     throw err;
   }
 }
 
-async function cacheFirst(req, name, max) {
+async function cacheFirst(e, req, name, max, rejectHtml = false) {
   const cache = await caches.open(name);
   const hit = await cache.match(req);
   if (hit) return hit;
   const res = await fetch(req);
-  if (res.ok || res.type === "opaque") {
-    cache.put(req, res.clone());
-    trim(name, max);
+  const ct = res.headers.get("content-type") || "";
+  if (res.ok && res.type !== "opaque" && (!rejectHtml || !ct.includes("text/html"))) {
+    store(e, name, req, res, max);
   }
   return res;
 }
@@ -58,19 +93,45 @@ self.addEventListener("fetch", (e) => {
 
   if (req.mode === "navigate") {
     e.respondWith(
-      fetch(req).catch(() => caches.open(SHELL).then((c) => c.match("/")))
+      fetch(req)
+        .then((res) => {
+          const ct = res.headers.get("content-type") || "";
+          if (res.ok && ct.includes("text/html")) {
+            store(e, SHELL, "/", res, 0);
+          }
+          return res;
+        })
+        .catch(async () => {
+          const cache = await caches.open(SHELL);
+          return (await cache.match("/")) || new Response("Offline", { status: 503, headers: { "Content-Type": "text/plain" } });
+        })
     );
     return;
   }
+
   if (url.origin === self.location.origin && url.pathname.startsWith("/assets/")) {
-    e.respondWith(cacheFirst(req, SHELL, 80));
+    e.respondWith(cacheFirst(e, req, ASSETS, 80, true));
     return;
   }
-  if (req.destination === "image" && /wikimedia\.org$/.test(url.hostname)) {
-    e.respondWith(cacheFirst(req, IMAGES, 160));
+
+  if (url.origin === self.location.origin && (SHELL_URLS.includes(url.pathname) || url.pathname.startsWith("/index/"))) {
+    e.respondWith(networkFirst(e, req, SHELL, 0));
     return;
   }
-  if (/\.wikipedia\.org$/.test(url.hostname) && (url.pathname.includes("/w/api.php") || url.pathname.includes("/api/rest_v1/"))) {
-    e.respondWith(networkFirst(req, API, 60));
+
+  // Only cache CORS-verified 2xx images from Wikimedia Commons; never cache opaque responses or OSM tiles.
+  if (url.protocol === "https:" && url.hostname === "upload.wikimedia.org" && (req.destination === "image" || req.mode === "cors")) {
+    e.respondWith(cacheFirst(e, req, IMAGES, 120));
+    return;
+  }
+
+  if (url.protocol === "https:" && ALLOWED_WIKI.test(url.hostname)) {
+    if (url.pathname.startsWith("/api/rest_v1/page/")) {
+      e.respondWith(networkFirst(e, req, READER, 40));
+      return;
+    }
+    if (url.pathname === "/w/api.php" || url.pathname.startsWith("/api/rest_v1/")) {
+      e.respondWith(networkFirst(e, req, API, 60));
+    }
   }
 });

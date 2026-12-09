@@ -16,8 +16,7 @@ export default function World() {
   const { saved } = useSaved();
   const { profile } = useProfile();
   const [tab, setTab] = useState<Tab>("map");
-  const [items, setItems] = useState<WorldItem[] | null>(null);
-  const [failed, setFailed] = useState(false);
+  const [result, setResult] = useState<{ key: string; items?: WorldItem[]; failed?: boolean } | null>(null);
 
   const refs = useMemo(
     () => collectRefs(saved, profile.following, profile.interests),
@@ -29,18 +28,20 @@ export default function World() {
     if (refs.length === 0) return;
     const ctrl = new AbortController();
     fetchWorld(refs, ctrl.signal)
-      .then(setItems)
+      .then((items) => setResult({ key: refKey, items }))
       .catch((e: Error) => {
-        if (e.name !== "AbortError") setFailed(true);
+        if (e.name !== "AbortError") setResult({ key: refKey, failed: true });
       });
     return () => ctrl.abort();
     // refKey is the stable form of refs.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [refKey]);
 
-  const loading = refs.length > 0 && items === null && !failed;
-  const shown = refs.length === 0 ? [] : (items ?? []);
-  const places = shown.filter((i) => i.coords);
+  const matched = result?.key === refKey ? result : null;
+  const failed = !!matched?.failed;
+  const loading = refs.length > 0 && !matched;
+  const shown = useMemo(() => (refs.length === 0 ? [] : (matched?.items ?? [])), [refs.length, matched]);
+  const places = useMemo(() => shown.filter((i) => i.coords), [shown]);
 
   return (
     <div className="page">
@@ -90,10 +91,14 @@ export default function World() {
 function PlacesMap({ places }: { places: WorldItem[] }) {
   const el = useRef<HTMLDivElement>(null);
   const { open } = useReader();
+  const openRef = useRef(open);
+  useEffect(() => {
+    openRef.current = open;
+  }, [open]);
 
   useEffect(() => {
     const node = el.current;
-    if (!node) return;
+    if (!node || places.length === 0) return;
     let dead = false;
     let cleanup = () => {};
     void (async () => {
@@ -121,11 +126,21 @@ function PlacesMap({ places }: { places: WorldItem[] }) {
             const img = document.createElement("img");
             img.src = p.thumb;
             img.alt = "";
+            img.crossOrigin = "anonymous";
+            img.onerror = () => {
+              img.remove();
+              dot.textContent = p.title.slice(0, 1);
+            };
             dot.appendChild(img);
-          } else dot.textContent = p.title.slice(0, 1);
+          } else {
+            dot.textContent = p.title.slice(0, 1);
+          }
         }
-        marker.bindTooltip(p.title, { direction: "top", offset: [0, -20] });
-        marker.on("click", () => open({ lang: p.lang, title: p.title }));
+        // Pass a DOM node with textContent (never a raw HTML string) to Leaflet bindTooltip.
+        const tip = document.createElement("span");
+        tip.textContent = p.title;
+        marker.bindTooltip(tip, { direction: "top", offset: [0, -20] });
+        marker.on("click", () => openRef.current({ lang: p.lang, title: p.title }));
         pts.push([c.lat, c.lon]);
       }
       if (pts.length > 1) map.fitBounds(pts, { padding: [40, 40], maxZoom: 10 });
@@ -136,7 +151,7 @@ function PlacesMap({ places }: { places: WorldItem[] }) {
       dead = true;
       cleanup();
     };
-  }, [places, open]);
+  }, [places]);
 
   return <div ref={el} className="world-map" role="region" aria-label="Map" />;
 }

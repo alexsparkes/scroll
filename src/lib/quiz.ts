@@ -1,13 +1,13 @@
 import { hash } from "./hash";
-import type { Article, LangCode } from "./wiki";
+import { cleanHook, isSensitiveArticle, type Article, type LangCode } from "./wiki";
 
 /** A multiple-choice question made from articles you have just scrolled past. */
 export interface Quiz {
-  kind: "which" | "blank" | "truefalse" | "first";
+  kind: "which" | "blank" | "truefalse" | "first" | "hook";
   lang: LangCode;
   /** The article that holds the answer. */
   target: Article;
-  /** "which": the description to match. "blank": a sentence with the answer blanked out. */
+  /** "which"/"hook": prompt text. "blank": a sentence with the answer blanked out. */
   prompt: string;
   options: string[];
   correct: number;
@@ -43,24 +43,31 @@ function shuffled<T>(list: T[], rand: () => number): T[] {
   return a;
 }
 
-const YEAR = /(?<![\d,.])(1[0-9]{3}|20[0-2][0-9])(?![\d])/;
+const YEAR = /(?<![\d,.])(1[0-9]{3}|20[0-9]{2})(?![\d])/;
 const OFFSETS: Record<Level, number[]> = {
   easy: [-80, -60, -41, -30, -25, 25, 30, 41, 60, 80],
   normal: [-41, -25, -13, -7, -3, 3, 6, 11, 19, 37],
   hard: [-9, -7, -5, -4, -3, -2, 2, 3, 4, 5, 7, 9],
 };
 
+const currentYear = () => new Date().getFullYear();
+
 const sentenceWithYear = (target: Article) =>
-  target.extract.split(/(?<=[.!?。])\s*/).filter((x) => x.length >= 40 && x.length <= 150).find((x) => YEAR.test(x));
+  target.extract
+    .split(/(?<=[.!?。])\s*/)
+    .filter((x) => x.length >= 40 && x.length <= 150)
+    .find((x) => YEAR.test(x));
 
 function blank(target: Article, rand: () => number, level: Level): Quiz | null {
   const sentence = sentenceWithYear(target);
   if (!sentence) return null;
   const year = Number(sentence.match(YEAR)![1]);
+  const maxYear = currentYear();
+  if (year > maxYear) return null;
   const wrong = new Set<number>();
   for (const off of shuffled(OFFSETS[level], rand)) {
     const y = year + off;
-    if (y >= 500 && y <= 2026) wrong.add(y);
+    if (y >= 500 && y <= maxYear) wrong.add(y);
     if (wrong.size === 3) break;
   }
   if (wrong.size < 3) return null;
@@ -80,8 +87,10 @@ function truefalse(target: Article, rand: () => number, level: Level): Quiz | nu
   const sentence = sentenceWithYear(target);
   if (!sentence) return null;
   const year = Number(sentence.match(YEAR)![1]);
+  const maxYear = currentYear();
+  if (year > maxYear) return null;
   const lie = rand() < 0.5;
-  const off = shuffled(OFFSETS[level], rand).find((o) => year + o >= 500 && year + o <= 2026);
+  const off = shuffled(OFFSETS[level], rand).find((o) => year + o >= 500 && year + o <= maxYear);
   if (lie && off === undefined) return null;
   const prompt = lie ? sentence.replace(YEAR, String(year + off!)) : sentence;
   return {
@@ -98,7 +107,8 @@ function truefalse(target: Article, rand: () => number, level: Level): Quiz | nu
 const leadYear = (a: Article) => {
   const first = a.extract.split(/(?<=[.!?。])\s*/)[0] ?? "";
   const m = first.match(YEAR);
-  return m ? Number(m[1]) : null;
+  const y = m ? Number(m[1]) : null;
+  return y && y <= currentYear() ? y : null;
 };
 
 /** Which of these started earliest? Only when the first sentence of each gives a year. */
@@ -128,7 +138,7 @@ function first(pool: Article[], rand: () => number, level: Level): Quiz | null {
 function which(target: Article, pool: Article[], rand: () => number): Quiz | null {
   const desc = target.description?.trim();
   if (!desc || desc.length < 8 || desc.length > 120) return null;
-  const others = pool.filter((a) => a.id !== target.id && a.description && a.title !== target.title);
+  const others = pool.filter((a) => a.id !== target.id && a.title !== target.title);
   if (others.length < 3) return null;
   const options = shuffled([target.title, ...shuffled(others, rand).slice(0, 3).map((a) => a.title)], rand);
   return {
@@ -141,21 +151,103 @@ function which(target: Article, pool: Article[], rand: () => number): Quiz | nul
   };
 }
 
-/** Build a stable question about one of `pool` (the articles you just saw). */
+/** Match a redacted opening fact to its article title (works even when articles lack dates/descriptions). */
+function hook(target: Article, pool: Article[], rand: () => number): Quiz | null {
+  const sentences = cleanHook(target.extract).split(/(?<=[.!?。])\s*/).filter((s) => s.length >= 45 && s.length <= 160);
+  if (sentences.length === 0) return null;
+  const raw = sentences[1] ?? sentences[0];
+  const escaped = target.title.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const redacted = raw.replace(new RegExp(escaped, "gi"), "____").trim();
+  if (redacted.length < 35) return null;
+  const others = pool.filter((a) => a.id !== target.id && a.title !== target.title);
+  if (others.length < 3) return null;
+  const options = shuffled([target.title, ...shuffled(others, rand).slice(0, 3).map((a) => a.title)], rand);
+  return {
+    kind: "hook",
+    lang: target.lang,
+    target,
+    prompt: redacted,
+    options,
+    correct: options.indexOf(target.title),
+  };
+}
+
+/** Build a stable question about one of `pool` (the articles you just saw), skipping sensitive topics. */
 export function makeQuiz(pool: Article[], seed: string, level: Level = "normal"): Quiz | null {
+  const safePool = pool.filter((a) => !isSensitiveArticle(a));
+  if (safePool.length === 0) return null;
   const rand = rng(seed);
-  const kinds = shuffled(["which", "blank", "truefalse", "first"] as const, rand);
+  const kinds = shuffled(["which", "blank", "truefalse", "first", "hook"] as const, rand);
   for (const kind of kinds) {
     if (kind === "first") {
-      const q = first(pool, rand, level);
+      const q = first(safePool, rand, level);
       if (q) return q;
       continue;
     }
-    for (const target of shuffled(pool, rand)) {
+    for (const target of shuffled(safePool, rand)) {
       const q =
-        kind === "blank" ? blank(target, rand, level) : kind === "truefalse" ? truefalse(target, rand, level) : which(target, pool, rand);
+        kind === "blank"
+          ? blank(target, rand, level)
+          : kind === "truefalse"
+            ? truefalse(target, rand, level)
+            : kind === "which"
+              ? which(target, safePool, rand)
+              : hook(target, safePool, rand);
       if (q) return q;
     }
   }
   return null;
+}
+
+/**
+ * Build up to `count` distinct, deterministic trivia questions for Today's Five
+ * ("Wordle for Wikipedia"), targeting different articles and varied question kinds.
+ */
+export function makeDailyQuizzes(articles: Article[], day: string, count = 3): Quiz[] {
+  const safePool = articles.filter((a) => !isSensitiveArticle(a));
+  if (safePool.length < 2) return [];
+  const rand = rng(`daily-quiz:${day}`);
+  const out: Quiz[] = [];
+  const usedTargets = new Set<string>();
+  const usedKinds = new Set<Quiz["kind"]>();
+  const ordered = shuffled(safePool, rand);
+  const kindOrder = shuffled(["which", "blank", "truefalse", "hook", "first"] as const, rand);
+
+  for (const target of ordered) {
+    if (out.length >= count) break;
+    for (const kind of kindOrder) {
+      if (usedKinds.has(kind) && kindOrder.some((k) => !usedKinds.has(k))) continue;
+      const q =
+        kind === "first"
+          ? first(safePool, rand, "normal")
+          : kind === "blank"
+            ? blank(target, rand, "normal")
+            : kind === "truefalse"
+              ? truefalse(target, rand, "normal")
+              : kind === "which"
+                ? which(target, safePool, rand)
+                : hook(target, safePool, rand);
+      if (q && !usedTargets.has(q.target.id)) {
+        usedTargets.add(q.target.id);
+        usedKinds.add(q.kind);
+        out.push(q);
+        break;
+      }
+    }
+  }
+
+  // Fallback pass if we still need questions (allowing repeated kinds).
+  if (out.length < count) {
+    for (const target of ordered) {
+      if (out.length >= count) break;
+      if (usedTargets.has(target.id)) continue;
+      const q = which(target, safePool, rand) ?? hook(target, safePool, rand) ?? blank(target, rand, "normal");
+      if (q) {
+        usedTargets.add(target.id);
+        out.push(q);
+      }
+    }
+  }
+
+  return out;
 }

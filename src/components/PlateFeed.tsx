@@ -7,12 +7,13 @@ import { useSaved } from "../state/saved";
 import { useReader } from "../state/reader";
 import { useProfile } from "../state/profile";
 import { useToast } from "../state/toast";
-import { record } from "../state/stats";
+import { record, todayReads, useStats } from "../state/stats";
+import { useGoal } from "../state/goal";
 import { Plate } from "./Plate";
 import { QuizPlate } from "./QuizPlate";
 import { PageHero } from "./PageHero";
 import { PicturePlate } from "./PicturePlate";
-import { prefetchLead } from "./Reader";
+import { prefetchLead } from "../lib/readerCache";
 import { shareCard, warmCard } from "../lib/shareImage";
 import { storage } from "../lib/storage";
 import { pageLink } from "../lib/links";
@@ -22,6 +23,11 @@ import type { Article } from "../lib/wiki";
 const WINDOW = 3; // plates rendered either side of the active one
 const HINT_KEY = "scroll.hint.seen";
 const canSpeak = typeof window !== "undefined" && "speechSynthesis" in window;
+
+function saveDataEnabled(): boolean {
+  const nav = navigator as Navigator & { connection?: { saveData?: boolean } };
+  return !!nav.connection?.saveData;
+}
 
 interface Props {
   entries: Entry[];
@@ -34,6 +40,12 @@ interface Props {
   label: string;
   /** Teach the swipe gesture once (main feed only). */
   hint?: boolean;
+  /** Optional external answer store so quiz progress survives tab switches. */
+  answers?: Record<string, number>;
+  onQuizAnswer?: (key: string, choice: number, correct: number) => void;
+  quizStreak?: number;
+  /** Optional "Less like this" callback for main feed pruning. */
+  onLess?: (article: Article) => void;
   /** Rendered for `end` entries. */
   renderEnd?: () => ReactNode;
   hero?: {
@@ -56,6 +68,10 @@ export function PlateFeed({
   setActiveIndex,
   label,
   hint,
+  answers: externalAnswers,
+  onQuizAnswer,
+  quizStreak: externalStreak,
+  onLess,
   renderEnd,
   hero,
 }: Props) {
@@ -65,13 +81,47 @@ export function PlateFeed({
   const { current: readerOpen, open } = useReader();
   const toast = useToast();
   const { signal } = useProfile();
+  const goal = useGoal();
+  const stats = useStats();
   const scroller = useRef<HTMLDivElement>(null);
   const restored = useRef(false);
-  const [answers, setAnswers] = useState<Record<string, number>>({});
+  const [localAnswers, setLocalAnswers] = useState<Record<string, number>>({});
+  const [localStreak, setLocalStreak] = useState(0);
   const [listening, setListening] = useState(false);
+  const [hintOriginallyUnseen] = useState(() => !storage.getString(HINT_KEY));
+  const showHint = !!hint && activeIndex === 0 && hintOriginallyUnseen;
+
+  const answers = externalAnswers ?? localAnswers;
+  const quizStreak = externalStreak ?? localStreak;
 
   const active = entries[activeIndex];
   const activeArticle = active && (active.kind === "article" || active.kind === "hero") ? active.article : undefined;
+
+  // Refs for stable callbacks (prevents React.memo invalidation & Read Aloud restarts).
+  const activeIndexRef = useRef(activeIndex);
+  const entriesLenRef = useRef(entries.length);
+  const heroBackRef = useRef(hero?.onBack);
+  useEffect(() => {
+    activeIndexRef.current = activeIndex;
+    entriesLenRef.current = entries.length;
+    heroBackRef.current = hero?.onBack;
+  });
+
+  // Celebrate reaching the daily reading goal once per day.
+  const goalRef = useRef(goal);
+  const readsRef = useRef(todayReads(stats));
+  useEffect(() => {
+    goalRef.current = goal;
+    readsRef.current = todayReads(stats);
+  }, [goal, stats]);
+
+  const recordRead = useCallback(() => {
+    const before = readsRef.current;
+    record("r");
+    if (goalRef.current > 0 && before === goalRef.current - 1) {
+      toast.show(t("goal.reached"));
+    }
+  }, [toast, t]);
 
   // Come back to where you were after visiting another tab.
   useLayoutEffect(() => {
@@ -81,8 +131,9 @@ export function PlateFeed({
     if (activeIndex > 0) el.scrollTo({ top: activeIndex * el.clientHeight, behavior: "instant" });
   }, [entries.length, activeIndex]);
 
-  // Which plate is on screen. IntersectionObserver instead of scrollTop math,
-  // so resizes, rotation and mobile toolbars can't throw it off.
+  // Single persistent IntersectionObserver; observes newly mounted nodes without recreating.
+  const ioRef = useRef<IntersectionObserver | null>(null);
+  const observed = useRef(new WeakSet<Element>());
   useEffect(() => {
     const el = scroller.current;
     if (!el) return;
@@ -97,42 +148,71 @@ export function PlateFeed({
       },
       { root: el, threshold: 0.6 }
     );
-    el.querySelectorAll("[data-index]").forEach((n) => io.observe(n));
-    return () => io.disconnect();
-  }, [entries.length, setActiveIndex]);
+    ioRef.current = io;
+    observed.current = new WeakSet();
+    el.querySelectorAll("[data-index]").forEach((n) => {
+      observed.current.add(n);
+      io.observe(n);
+    });
+    return () => {
+      io.disconnect();
+      ioRef.current = null;
+    };
+  }, [setActiveIndex]);
+
+  useEffect(() => {
+    const el = scroller.current;
+    const io = ioRef.current;
+    if (!el || !io) return;
+    el.querySelectorAll("[data-index]").forEach((n) => {
+      if (!observed.current.has(n)) {
+        observed.current.add(n);
+        io.observe(n);
+      }
+    });
+  }, [entries.length]);
 
   // Keep the runway long.
   useEffect(() => {
     if (loadMore && entries.length > 0 && activeIndex >= entries.length - 6) loadMore();
   }, [activeIndex, entries.length, loadMore]);
 
-  // Warm the next images so swiping never shows an empty plate, and draw the share card.
+  // Deduplicated image preloader (CORS-safe so HTTP cache + SW cache stay warm).
+  const preloaded = useRef(new Set<string>());
   useEffect(() => {
-    for (let i = activeIndex + 1; i <= activeIndex + 5; i++) {
+    if (saveDataEnabled()) return;
+    for (let i = activeIndex + 1; i <= activeIndex + 4; i++) {
       const e = entries[i];
       const src = e && (e.kind === "article" || e.kind === "hero") ? e.article.image?.src : undefined;
-      if (src) {
+      if (src && !preloaded.current.has(src)) {
+        preloaded.current.add(src);
+        if (preloaded.current.size > 120) preloaded.current.clear();
         const img = new Image();
+        img.crossOrigin = "anonymous";
         img.decoding = "async";
         img.src = src;
       }
     }
-    if (activeArticle) {
-      warmCard(activeArticle);
-      prefetchLead(activeArticle.lang, activeArticle.title);
-    }
-  }, [activeIndex, entries, activeArticle]);
+  }, [activeIndex, entries]);
 
-  // A tiny tick when a plate settles (where the browser allows it).
+  // Debounced, cancellable lead prefetch + share card warm-up (only once the user settles on a plate).
   useEffect(() => {
-    if (activeIndex > 0) navigator.vibrate?.(5);
-  }, [activeIndex]);
+    if (!activeArticle || saveDataEnabled()) return;
+    const ctrl = new AbortController();
+    const timer = window.setTimeout(() => {
+      prefetchLead(activeArticle.lang, activeArticle.title, ctrl.signal);
+      warmCard(activeArticle);
+    }, 900);
+    return () => {
+      window.clearTimeout(timer);
+      ctrl.abort();
+    };
+  }, [activeArticle]);
 
-  // The hint only teaches once.
+  // Hide the swipe hint permanently after the first scroll.
   useEffect(() => {
     if (activeIndex > 0) storage.setString(HINT_KEY, "1");
   }, [activeIndex]);
-  const showHint = !!hint && activeIndex === 0 && !storage.getString(HINT_KEY);
 
   const scrollToIndex = useCallback((i: number) => {
     const el = scroller.current;
@@ -142,9 +222,15 @@ export function PlateFeed({
   }, []);
 
   const step = useCallback(
-    (delta: number) => scrollToIndex(Math.max(0, Math.min(entries.length - 1, activeIndex + delta))),
-    [scrollToIndex, activeIndex, entries.length]
+    (delta: number) => {
+      const next = Math.max(0, Math.min(entriesLenRef.current - 1, activeIndexRef.current + delta));
+      scrollToIndex(next);
+    },
+    [scrollToIndex]
   );
+
+  const toggleListen = useCallback(() => setListening((v) => !v), []);
+  const handleHeroBack = useCallback(() => heroBackRef.current?.(), []);
 
   const save = useCallback(
     (a: Article) => {
@@ -157,25 +243,51 @@ export function PlateFeed({
     },
     [toggleSave, toast, t, signal]
   );
+
   const share = useCallback((a: Article) => void shareCard(a, t, toast.show), [t, toast.show]);
+
   const read = useCallback(
     (a: Article) => {
       signal({ lang: a.lang, title: a.title, topic: a.topic }, "read");
-      record("r");
+      recordRead();
       open({ lang: a.lang, title: a.title });
     },
-    [open, signal]
+    [open, signal, recordRead]
   );
+
   const deeper = useCallback((a: Article) => navigate(pageLink(a.lang, a.title)), [navigate]);
+  const fromPage = useCallback((lang: Article["lang"], title: string) => navigate(pageLink(lang, title)), [navigate]);
   const toTopic = useCallback((topic: string) => navigate(`/topic?t=${encodeURIComponent(topic)}`), [navigate]);
 
-  const answer = useCallback((key: string, i: number, correct: number) => {
-    setAnswers((prev) => (key in prev ? prev : { ...prev, [key]: i }));
-    record("q");
-    if (i === correct) record("c");
-  }, []);
+  const handleLess = useCallback(
+    (a: Article) => {
+      signal({ lang: a.lang, title: a.title, topic: a.topic }, "less");
+      onLess?.(a);
+      toast.show(t("feed.lessToast"));
+      step(1);
+    },
+    [signal, onLess, toast, t, step]
+  );
 
-  // Read aloud, then roll on to the next plate.
+  const answer = useCallback(
+    (key: string, i: number, correct: number) => {
+      if (onQuizAnswer) {
+        onQuizAnswer(key, i, correct);
+      } else {
+        setLocalAnswers((prev) => {
+          if (key in prev) return prev;
+          setLocalStreak((s) => (i === correct ? s + 1 : 0));
+          return { ...prev, [key]: i };
+        });
+      }
+      record("q");
+      if (i === correct) record("c");
+    },
+    [onQuizAnswer]
+  );
+
+  // Read aloud, then roll on to the next plate. Stable `step` prevents restarts on `loadMore`.
+  const activeKey = active?.key;
   useEffect(() => {
     if (!listening || !canSpeak) return;
     const synth = window.speechSynthesis;
@@ -195,30 +307,53 @@ export function PlateFeed({
       u.onend = null;
       synth.cancel();
     };
-  }, [listening, active, step]);
+    // Keyed by activeKey so background array appends never restart speech.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [listening, activeKey, step]);
   useEffect(() => () => window.speechSynthesis?.cancel(), []);
 
   // Taste from behaviour: lingering is interest, a flick past is not.
-  const shown = useRef<{ index: number; at: number } | null>(null);
+  // Excludes background tab time via visibilitychange.
+  const shown = useRef<{ index: number; at: number; hiddenMs: number; hiddenSince: number | null } | null>(null);
+  useEffect(() => {
+    const onVis = () => {
+      const s = shown.current;
+      if (!s) return;
+      if (document.hidden) {
+        s.hiddenSince = performance.now();
+      } else if (s.hiddenSince !== null) {
+        s.hiddenMs += performance.now() - s.hiddenSince;
+        s.hiddenSince = null;
+      }
+    };
+    document.addEventListener("visibilitychange", onVis);
+    return () => document.removeEventListener("visibilitychange", onVis);
+  }, []);
+
   useEffect(() => {
     const now = performance.now();
     const prev = shown.current;
     if (prev && prev.index !== activeIndex) {
       const entry = entries[prev.index];
-      const ms = now - prev.at;
-      if (entry?.kind === "article" && !document.hidden && ms < 180000) {
+      const extraHidden = prev.hiddenSince !== null ? now - prev.hiddenSince : 0;
+      const visibleMs = now - prev.at - prev.hiddenMs - extraHidden;
+      if (entry?.kind === "article" && visibleMs > 0 && visibleMs < 180000) {
         const a = entry.article;
         const ref = { lang: a.lang, title: a.title, topic: a.topic };
-        if (ms > 6000) {
+        if (visibleMs > 6000) {
           signal(ref, "dwell");
-          record("r");
-        } else if (ms < 1200 && activeIndex > prev.index) signal(ref, "skip");
+          recordRead();
+        } else if (visibleMs < 1200 && activeIndex > prev.index) {
+          signal(ref, "skip");
+        }
       }
     }
-    if (!prev || prev.index !== activeIndex) shown.current = { index: activeIndex, at: now };
-  }, [activeIndex, entries, signal]);
+    if (!prev || prev.index !== activeIndex) {
+      shown.current = { index: activeIndex, at: now, hiddenMs: 0, hiddenSince: document.hidden ? now : null };
+    }
+  }, [activeIndex, entries, signal, recordRead]);
 
-  // Desktop keyboard: j/k or arrows, s to save, enter/o to read.
+  // Desktop keyboard: j/k or arrows, s to save, enter/o to read, 1-4 to answer quiz.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (readerOpen || e.metaKey || e.ctrlKey || e.altKey) return;
@@ -287,6 +422,9 @@ export function PlateFeed({
     <div ref={scroller} className="feed" role="region" aria-roledescription="carousel" aria-label={label} tabIndex={-1}>
       {entries.map((entry, i) => {
         const near = Math.abs(i - activeIndex) <= WINDOW;
+        if (!near) {
+          return <section key={entry.key} className="feed-item" data-index={i} data-active={false} />;
+        }
         switch (entry.kind) {
           case "article":
             return (
@@ -295,7 +433,7 @@ export function PlateFeed({
                 article={entry.article}
                 index={i}
                 active={i === activeIndex}
-                near={near}
+                near
                 saved={isSaved(entry.article.id)}
                 first={i === 0}
                 last={i === entries.length - 1}
@@ -307,21 +445,25 @@ export function PlateFeed({
                 onStep={step}
                 onDeeper={deeper}
                 onTopic={toTopic}
+                onFromPage={fromPage}
+                onLess={onLess ? handleLess : undefined}
                 canListen={canSpeak}
                 listening={listening}
-                onListen={() => setListening((v) => !v)}
+                onListen={toggleListen}
               />
             );
           case "quiz":
             return (
               <QuizPlate
                 key={entry.key}
+                entryKey={entry.key}
                 quiz={entry.quiz}
                 index={i}
                 active={i === activeIndex}
-                near={near}
+                near
                 answer={answers[entry.key]}
-                onAnswer={(n) => answer(entry.key, n, entry.quiz.correct)}
+                quizStreak={quizStreak}
+                onAnswer={answer}
                 onRead={read}
                 onStep={step}
               />
@@ -333,7 +475,7 @@ export function PlateFeed({
                 picture={entry.picture}
                 index={i}
                 active={i === activeIndex}
-                near={near}
+                near
                 first={i === 0}
                 last={i === entries.length - 1}
                 onStep={step}
@@ -346,11 +488,11 @@ export function PlateFeed({
                 article={entry.article}
                 index={i}
                 active={i === activeIndex}
-                near={near}
+                near
                 following={!!hero?.following}
                 onFollow={hero?.onFollow}
                 onRead={hero?.onRead === false ? undefined : read}
-                onBack={() => hero?.onBack()}
+                onBack={handleHeroBack}
                 related={hero?.related}
                 onOpenRelated={deeper}
                 stat={hero?.stat}
@@ -359,7 +501,7 @@ export function PlateFeed({
           case "end":
             return (
               <section key={entry.key} className="feed-item" data-index={i} data-active={i === activeIndex}>
-                {near && renderEnd?.()}
+                {renderEnd?.()}
               </section>
             );
         }

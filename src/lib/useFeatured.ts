@@ -15,10 +15,28 @@ type State =
 
 const TTL = 10 * 60 * 1000;
 const cache = new Map<string, { at: number; data: FeaturedData }>();
+const inflight = new Map<string, Promise<FeaturedData>>();
 
 function fresh(lang: string): FeaturedData | undefined {
   const hit = cache.get(lang);
   return hit && Date.now() - hit.at < TTL ? hit.data : undefined;
+}
+
+function loadFeatured(lang: LangCode, force: boolean): Promise<FeaturedData> {
+  if (!force) {
+    const pending = inflight.get(lang);
+    if (pending) return pending;
+  }
+  const job = fetchFeatured(lang)
+    .then((data) => {
+      cache.set(lang, { at: Date.now(), data });
+      return data;
+    })
+    .finally(() => {
+      if (inflight.get(lang) === job) inflight.delete(lang);
+    });
+  inflight.set(lang, job);
+  return job;
 }
 
 /** Today's featured content (featured article, most read, on this day, picture). */
@@ -31,16 +49,17 @@ export function useFeatured() {
 
   useEffect(() => {
     if (cached) return;
-    const ctrl = new AbortController();
-    fetchFeatured(lang, ctrl.signal)
+    let active = true;
+    loadFeatured(lang, attempt > 0)
       .then((data) => {
-        cache.set(lang, { at: Date.now(), data });
-        setResult({ key, data });
+        if (active) setResult({ key, data });
       })
-      .catch((e: Error) => {
-        if (e.name !== "AbortError") setResult({ key });
+      .catch(() => {
+        if (active) setResult({ key });
       });
-    return () => ctrl.abort();
+    return () => {
+      active = false;
+    };
     // `cached` is derived from `lang` and `attempt`, which are already deps.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lang, attempt, key]);

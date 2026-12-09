@@ -1,7 +1,7 @@
 import { memo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ArrowLeft, BookOpen, Check, ChevronDown, Plus } from "lucide-react";
-import type { Article } from "../lib/wiki";
+import { resizeThumb, type Article } from "../lib/wiki";
 import { initialOf, toneFor } from "../lib/tone";
 
 interface Props {
@@ -44,7 +44,15 @@ export const PageHero = memo(function PageHero({
       {near && (
         <article className="plate plate-hero" style={{ "--tone": toneFor(article.title) } as React.CSSProperties}>
           {hasImage ? (
-            <img className="plate-img" src={article.image!.src} alt="" decoding="async" onError={() => setFailed(true)} draggable={false} />
+            <img
+              className="plate-img"
+              src={article.image!.src}
+              alt=""
+              decoding="async"
+              crossOrigin="anonymous"
+              onError={() => setFailed(true)}
+              draggable={false}
+            />
           ) : (
             <span className="plate-initial" aria-hidden="true">
               {initialOf(article.title)}
@@ -59,7 +67,11 @@ export const PageHero = memo(function PageHero({
           </div>
           <div className="plate-body">
             <span className="hero-avatar rise" style={{ "--d": 0 } as React.CSSProperties} aria-hidden="true">
-              {hasImage ? <img src={article.image!.src} alt="" decoding="async" /> : <span>{initialOf(article.title)}</span>}
+              {hasImage ? (
+                <img src={resizeThumb(article.image!.src, 200)} alt="" decoding="async" crossOrigin="anonymous" />
+              ) : (
+                <span>{initialOf(article.title)}</span>
+              )}
             </span>
             <h1 className="rise" style={{ "--d": 1 } as React.CSSProperties}>
               <span className="plate-title">{article.title}</span>
@@ -101,7 +113,7 @@ export const PageHero = memo(function PageHero({
                   {rel.map((a) => (
                     <li key={a.id}>
                       <button type="button" className="hero-rel" onClick={() => onOpenRelated(a)} lang={a.lang}>
-                        <img src={a.image!.src} alt="" loading="lazy" decoding="async" />
+                        <img src={resizeThumb(a.image!.src, 140)} alt="" loading="lazy" decoding="async" crossOrigin="anonymous" />
                         <span>{a.title}</span>
                       </button>
                     </li>

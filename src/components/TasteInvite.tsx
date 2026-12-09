@@ -1,4 +1,5 @@
-import { useSearchParams } from "react-router";
+import { useMemo } from "react";
+import { useNavigate, useSearchParams } from "react-router";
 import { useTranslation } from "react-i18next";
 import { decodeProfile } from "../lib/profile";
 import { TOPIC_IDS } from "../lib/topics";
@@ -8,11 +9,12 @@ import { useToast } from "../state/toast";
 /** Shown when someone opens a shared taste link: try their mix, or ignore it. */
 export function TasteInvite() {
   const { t } = useTranslation();
+  const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const { importCode } = useProfile();
   const toast = useToast();
   const code = params.get("taste");
-  const parsed = code ? decodeProfile(code) : null;
+  const parsed = useMemo(() => (code ? decodeProfile(code) : null), [code]);
   if (!code || !parsed?.weights) return null;
 
   const top = [...TOPIC_IDS]
@@ -37,7 +39,7 @@ export function TasteInvite() {
           className="btn btn-primary"
           onClick={() => {
             if (importCode(code)) toast.show(t("mix.imported"));
-            dismiss();
+            navigate("/", { replace: true });
           }}
         >
           {t("invite.use")}

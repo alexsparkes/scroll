@@ -1,19 +1,27 @@
 import type { TFunction } from "i18next";
-import type { Article } from "./wiki";
+import { cleanHook, type Article } from "./wiki";
 import { toneFor } from "./tone";
 import { readerLink, shareArticle } from "./share";
 
 const W = 1080;
 const H = 1920;
+const READY_MAX = 4;
 
 const cache = new Map<string, Promise<File | null>>();
+const ready = new Map<string, File>();
+
+let cachedCanShareFiles: boolean | null = null;
 
 export const canShareFiles = () => {
+  if (cachedCanShareFiles !== null) return cachedCanShareFiles;
   try {
-    return typeof navigator.canShare === "function" && navigator.canShare({ files: [new File([""], "a.png", { type: "image/png" })] });
+    cachedCanShareFiles =
+      typeof navigator.canShare === "function" &&
+      navigator.canShare({ files: [new File([""], "a.jpg", { type: "image/jpeg" })] });
   } catch {
-    return false;
+    cachedCanShareFiles = false;
   }
+  return cachedCanShareFiles;
 };
 
 function wrap(ctx: CanvasRenderingContext2D, text: string, maxWidth: number, maxLines: number): string[] {
@@ -37,6 +45,7 @@ function wrap(ctx: CanvasRenderingContext2D, text: string, maxWidth: number, max
 }
 
 async function render(article: Article): Promise<File | null> {
+  let bmp: ImageBitmap | null = null;
   try {
     await Promise.all([
       document.fonts.load('96px "Instrument Serif"'),
@@ -55,11 +64,13 @@ async function render(article: Article): Promise<File | null> {
     if (article.image) {
       try {
         const res = await fetch(article.image.src, { mode: "cors" });
-        const bmp = await createImageBitmap(await res.blob());
-        const scale = Math.max(W / bmp.width, H / bmp.height);
-        const w = bmp.width * scale;
-        const h = bmp.height * scale;
-        ctx.drawImage(bmp, (W - w) / 2, (H - h) / 2, w, h);
+        if (res.ok) {
+          bmp = await createImageBitmap(await res.blob());
+          const scale = Math.max(W / bmp.width, H / bmp.height);
+          const w = bmp.width * scale;
+          const h = bmp.height * scale;
+          ctx.drawImage(bmp, (W - w) / 2, (H - h) / 2, w, h);
+        }
       } catch {
         /* The tone ground still makes a good card. */
       }
@@ -77,18 +88,20 @@ async function render(article: Article): Promise<File | null> {
     ctx.fillStyle = "#fff";
     ctx.textBaseline = "alphabetic";
 
-    // Footer first so the text block can sit above it.
-    ctx.font = '600 34px "Hanken Grotesk Variable", system-ui, sans-serif';
-    ctx.fillStyle = "rgba(255,255,255,0.78)";
-    ctx.fillText("Scroll", pad, H - 96);
+    // Footer includes the site domain so screenshots/Stories drive discovery back to Scroll.
+    ctx.font = '600 32px "Hanken Grotesk Variable", system-ui, sans-serif';
+    ctx.fillStyle = "rgba(255,255,255,0.85)";
+    ctx.fillText("scroll.alexspark.es", pad, H - 96);
     ctx.textAlign = "right";
+    ctx.fillStyle = "rgba(255,255,255,0.68)";
     ctx.fillText("Wikipedia · CC BY-SA", W - pad, H - 96);
     ctx.textAlign = "left";
 
     let y = H - 210;
-    if (article.extract) {
+    const hook = cleanHook(article.extract);
+    if (hook) {
       ctx.font = '36px "Newsreader Variable", Georgia, serif';
-      const body = wrap(ctx, article.extract.split(/(?<=[.!?。])\s*/).slice(0, 2).join(" "), maxW, 5);
+      const body = wrap(ctx, hook.split(/(?<=[.!?。])\s*/).slice(0, 2).join(" "), maxW, 5);
       y -= body.length * 52;
       ctx.fillStyle = "rgba(255,255,255,0.9)";
       body.forEach((l, i) => ctx.fillText(l, pad, y + (i + 1) * 52));
@@ -108,11 +121,15 @@ async function render(article: Article): Promise<File | null> {
     ctx.fillStyle = "#fff";
     t.forEach((l, i) => ctx.fillText(l, pad, y + (i + 1) * 112));
 
-    const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, "image/png"));
+    // JPEG 0.88 is ~6x smaller & faster to encode than 1080x1920 photographic PNG.
+    const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, "image/jpeg", 0.88));
     if (!blob) return null;
-    return new File([blob], `${article.title.replace(/[^\p{L}\p{N}]+/gu, "-")}.png`, { type: "image/png" });
+    const safeName = article.title.replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "") || "scroll";
+    return new File([blob], `${safeName}.jpg`, { type: "image/jpeg" });
   } catch {
     return null;
+  } finally {
+    bmp?.close();
   }
 }
 
@@ -122,24 +139,31 @@ export function prepareCard(article: Article): Promise<File | null> {
   if (!hit) {
     hit = render(article);
     cache.set(article.id, hit);
-    if (cache.size > 12) cache.delete(cache.keys().next().value!);
+    if (cache.size > 6) cache.delete(cache.keys().next().value!);
   }
   return hit;
 }
 
-const ready = new Map<string, File>();
-
 export function warmCard(article: Article) {
   if (!canShareFiles() || ready.has(article.id)) return;
-  void prepareCard(article).then((f) => f && ready.set(article.id, f));
+  void prepareCard(article).then((f) => {
+    if (!f) return;
+    ready.delete(article.id);
+    ready.set(article.id, f);
+    if (ready.size > READY_MAX) ready.delete(ready.keys().next().value!);
+  });
 }
 
-/** Share a picture of the plate where the browser can; otherwise fall back to the link. */
+/** Share a picture of the plate where the browser can; otherwise fall back to the rich link. */
 export async function shareCard(article: Article, t: TFunction, notify: (m: string) => void) {
   const file = ready.get(article.id);
   if (file && canShareFiles()) {
     try {
-      await navigator.share({ files: [file], title: article.title, text: `${article.title} — ${readerLink(article.lang, article.title)}` });
+      await navigator.share({
+        files: [file],
+        title: article.title,
+        text: `${article.title} — ${readerLink(article.lang, article.title)}`,
+      });
       return;
     } catch (e) {
       if ((e as DOMException)?.name === "AbortError") return;

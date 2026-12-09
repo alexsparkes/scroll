@@ -12,7 +12,7 @@ export type Entry =
 
 export const QUIZ_EVERY = 8;
 
-/** Articles in order, with a quiz about the last few after every eighth. `extra` plates are slotted in at fixed positions. */
+/** Articles in order, with a quiz about the last few after every eighth. `extras` are slotted at fixed positions. */
 export function withQuizzes(
   articles: Article[],
   extras: { at: number; article: Article }[] = [],
@@ -20,11 +20,12 @@ export function withQuizzes(
   pictures: { at: number; picture: PictureData }[] = []
 ): Entry[] {
   const out: Entry[] = [];
+  const articleIds = new Set(articles.map((a) => a.id));
   const used = new Set<string>();
   articles.forEach((article, i) => {
     out.push({ kind: "article", key: article.id, article });
     for (const x of extras) {
-      if (x.at === i + 1 && !used.has(x.article.id) && !articles.some((a) => a.id === x.article.id)) {
+      if (x.at === i + 1 && !used.has(x.article.id) && !articleIds.has(x.article.id)) {
         used.add(x.article.id);
         out.push({ kind: "article", key: x.article.id, article: x.article });
       }

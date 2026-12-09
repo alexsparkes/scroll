@@ -1,6 +1,6 @@
 import { useCallback, useMemo } from "react";
 import { useNavigate, useSearchParams } from "react-router";
-import { isLang, type LangCode } from "../lib/wiki";
+import { isAllowedArticleTitle, isLang, type LangCode } from "../lib/wiki";
 
 export interface ReaderTarget {
   lang: LangCode;
@@ -25,15 +25,16 @@ export function useReader() {
     if (i < 1) return null;
     const lang = raw.slice(0, i);
     const title = raw.slice(i + 1).trim();
-    return isLang(lang) && title ? { lang, title } : null;
+    return isLang(lang) && isAllowedArticleTitle(title) ? { lang, title } : null;
   }, [raw]);
 
   const open = useCallback(
     (target: ReaderTarget, options?: { replace?: boolean }) => {
+      if (!isLang(target.lang) || !isAllowedArticleTitle(target.title)) return;
       setParams(
         (prev) => {
           const next = new URLSearchParams(prev);
-          next.set(PARAM, `${target.lang}:${target.title}`);
+          next.set(PARAM, `${target.lang}:${target.title.trim()}`);
           return next;
         },
         { replace: options?.replace }

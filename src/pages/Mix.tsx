@@ -1,26 +1,28 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Link } from "react-router";
 import { useTranslation } from "react-i18next";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Share2 } from "lucide-react";
 import { TOPICS, type TopicId } from "../lib/topics";
-import { fetchTileImages } from "../lib/discovery";
+import { useTopicImages } from "../lib/useTopicImages";
 import { toneFor } from "../lib/tone";
 import type { Mode } from "../lib/profile";
 import { useProfile } from "../state/profile";
 import { streakOf, useStats, weekOf } from "../state/stats";
 import { TasteInvite } from "../components/TasteInvite";
 import { tasteLink } from "../lib/links";
+import { shareText } from "../lib/share";
 import { useToast } from "../state/toast";
 
 const MODES: Mode[] = ["random", "balanced", "focused"];
 
 const LEVELS = [
+  { key: "off", weight: 0 },
   { key: "less", weight: 0.1 },
   { key: "some", weight: 0.5 },
   { key: "more", weight: 1.2 },
 ] as const;
 
-const levelOf = (w: number) => (w >= 0.8 ? "more" : w >= 0.3 ? "some" : "less");
+const levelOf = (w: number) => (w <= 0 ? "off" : w >= 0.8 ? "more" : w >= 0.3 ? "some" : "less");
 
 export default function Mix() {
   const { t } = useTranslation();
@@ -36,15 +38,7 @@ export default function Mix() {
     .sort((a, b) => profile.weights[b.id as TopicId] - profile.weights[a.id as TopicId])
     .slice(0, 3)
     .map(({ id }) => t(`topics.${id}`));
-  const [images, setImages] = useState<Record<string, string>>({});
-
-  useEffect(() => {
-    const ctrl = new AbortController();
-    fetchTileImages(TOPICS.map((x) => x.tile), ctrl.signal)
-      .then(setImages)
-      .catch(() => {});
-    return () => ctrl.abort();
-  }, []);
+  const images = useTopicImages();
 
   const share = async () => {
     const url = tasteLink(exportCode());
@@ -88,15 +82,40 @@ export default function Mix() {
         {week.r + week.s + week.q === 0 ? (
           <p className="mt-2 text-muted">{t("recap.empty")}</p>
         ) : (
-          <>
-            <p className="mt-3 font-text text-[1.1875rem] leading-relaxed text-ink-2">
-              {t("recap.line", { read: week.r, saved: week.s })}
-              {week.q > 0 && ` ${t("recap.quiz", { right: week.c, total: week.q })}`}
-              {top.length > 0 && ` ${t("recap.mostly", { topics: top.join(", ") })}`}
-            </p>
-          </>
+          <p className="mt-3 font-text text-[1.1875rem] leading-relaxed text-ink-2">
+            {t("recap.line", { read: week.r, saved: week.s })}
+            {week.q > 0 && ` ${t("recap.quiz", { right: week.c, total: week.q })}`}
+            {top.length > 0 && ` ${t("recap.mostly", { topics: top.join(", ") })}`}
+          </p>
         )}
         {streak > 1 && <p className="mt-2 font-semibold tnum">{t("daily.streak", { count: streak })}</p>}
+        {week.r + week.s + week.q > 0 && (
+          <div className="mt-4">
+            <button
+              type="button"
+              className="btn !min-h-10"
+              onClick={() => {
+                const lines = [
+                  t("recap.line", { read: week.r, saved: week.s }),
+                  week.q > 0 ? t("recap.quiz", { right: week.c, total: week.q }) : "",
+                  top.length > 0 ? t("recap.mostly", { topics: top.join(", ") }) : "",
+                ]
+                  .filter(Boolean)
+                  .join(" ");
+                void shareText(
+                  t("recap.title"),
+                  `${lines}\nscroll.alexspark.es`,
+                  undefined,
+                  t("recap.copied"),
+                  t("share.failed"),
+                  toast.show
+                );
+              }}
+            >
+              <Share2 size={16} aria-hidden="true" /> {t("recap.share")}
+            </button>
+          </div>
+        )}
       </section>
 
       <div className="mt-12 grid gap-14">
@@ -127,7 +146,7 @@ export default function Mix() {
                 return (
                   <li key={id} className="mix-row">
                     <span className="mix-thumb" style={{ background: toneFor(id) }} aria-hidden="true">
-                      {images[tile] && <img src={images[tile]} alt="" loading="lazy" decoding="async" />}
+                      {images[tile] && <img src={images[tile]} alt="" loading="lazy" decoding="async" crossOrigin="anonymous" />}
                     </span>
                     <span id={`w-${id}`} className="mix-name">
                       {t(`topics.${id}`)}
@@ -188,6 +207,7 @@ export default function Mix() {
                 id="code"
                 className="field min-w-0 flex-1"
                 value={code}
+                maxLength={512}
                 placeholder={t("mix.importPlaceholder")}
                 aria-invalid={bad}
                 onChange={(e) => {

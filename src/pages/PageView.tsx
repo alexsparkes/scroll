@@ -5,7 +5,7 @@ import { PlateFeed } from "../components/PlateFeed";
 import { fetchLinkedBatch } from "../lib/discovery";
 import { useQuizLevel } from "../lib/useQuizLevel";
 import { withQuizzes, type Entry } from "../lib/entries";
-import { fetchSummary, isLang, type Article, type LangCode } from "../lib/wiki";
+import { fetchSummary, isAllowedArticleTitle, isLang, type Article, type LangCode } from "../lib/wiki";
 import { useProfile } from "../state/profile";
 import NotFound from "./NotFound";
 
@@ -15,9 +15,9 @@ export default function PageView() {
   const raw = params.get("p") ?? "";
   const i = raw.indexOf(":");
   const lang = raw.slice(0, i);
-  const title = raw.slice(i + 1);
-  if (i < 1 || !title || !isLang(lang)) return <NotFound />;
-  return <PageInner key={raw} lang={lang} title={title} />;
+  const title = raw.slice(i + 1).trim();
+  if (i < 1 || !isLang(lang) || !isAllowedArticleTitle(title)) return <NotFound />;
+  return <PageInner key={`${lang}:${title}`} lang={lang} title={title} />;
 }
 
 function PageInner({ lang, title }: { lang: LangCode; title: string }) {
@@ -29,18 +29,23 @@ function PageInner({ lang, title }: { lang: LangCode; title: string }) {
   const [related, setRelated] = useState<Article[]>([]);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
+  const [exhausted, setExhausted] = useState(false);
+  const [heroAttempt, setHeroAttempt] = useState(0);
   const [activeIndex, setActiveIndex] = useState(0);
   const seen = useRef(new Set<string>());
   const inflight = useRef(false);
   const ctrl = useRef(new AbortController());
 
   const fetchMore = useCallback(async () => {
-    if (inflight.current) return;
+    if (inflight.current || exhausted) return;
     inflight.current = true;
     setLoading(true);
     try {
-      for (let attempt = 0; attempt < 3; attempt++) {
-        const batch = await fetchLinkedBatch(lang, title, 14, ctrl.current.signal);
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const batch = await fetchLinkedBatch(lang, title, 14, ctrl.current.signal, {
+          seen: seen.current,
+          deepFallback: true,
+        });
         const fresh = batch.filter((a) => !seen.current.has(a.id));
         fresh.forEach((a) => seen.current.add(a.id));
         if (fresh.length > 0) {
@@ -49,16 +54,16 @@ function PageInner({ lang, title }: { lang: LangCode; title: string }) {
           return;
         }
       }
+      setExhausted(true);
     } catch (e) {
       if ((e as Error).name !== "AbortError") setFailed(true);
     } finally {
       inflight.current = false;
       setLoading(false);
     }
-  }, [lang, title]);
+  }, [lang, title, exhausted]);
 
   useEffect(() => {
-    // A fresh controller per run: StrictMode mounts, cleans up and mounts again.
     const c = new AbortController();
     ctrl.current = c;
     inflight.current = false;
@@ -76,7 +81,8 @@ function PageInner({ lang, title }: { lang: LangCode; title: string }) {
       c.abort();
       inflight.current = false;
     };
-  }, [lang, title, fetchMore]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lang, title, heroAttempt]);
 
   const entries = useMemo<Entry[]>(
     () => (hero ? [{ kind: "hero", key: `hero:${hero.id}`, article: hero }, ...withQuizzes(related, [], level)] : []),
@@ -90,11 +96,13 @@ function PageInner({ lang, title }: { lang: LangCode; title: string }) {
     <PlateFeed
       entries={entries}
       loading={loading}
-      failed={failed && entries.length === 0}
-      loadMore={hero ? fetchMore : undefined}
+      failed={failed}
+      loadMore={hero && !exhausted ? fetchMore : undefined}
       retry={() => {
         setFailed(false);
-        void fetchMore();
+        setExhausted(false);
+        if (!hero) setHeroAttempt((n) => n + 1);
+        else void fetchMore();
       }}
       activeIndex={activeIndex}
       setActiveIndex={setActiveIndex}

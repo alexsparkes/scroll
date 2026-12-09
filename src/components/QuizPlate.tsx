@@ -1,23 +1,36 @@
 import { memo } from "react";
 import { useTranslation } from "react-i18next";
-import { BookOpen, Check, ChevronDown, CircleHelp, X } from "lucide-react";
+import { BookOpen, Check, ChevronDown, CircleHelp, Flame, X } from "lucide-react";
 import type { Quiz } from "../lib/quiz";
 import type { Article } from "../lib/wiki";
 import { toneFor } from "../lib/tone";
 
 interface Props {
+  entryKey: string;
   quiz: Quiz;
   index: number;
   active: boolean;
   near: boolean;
   /** Index of the option chosen, once answered. */
   answer?: number;
-  onAnswer: (i: number) => void;
+  quizStreak?: number;
+  onAnswer: (key: string, i: number, correct: number) => void;
   onRead: (a: Article) => void;
   onStep: (delta: number) => void;
 }
 
-export const QuizPlate = memo(function QuizPlate({ quiz, index, active, near, answer, onAnswer, onRead, onStep }: Props) {
+export const QuizPlate = memo(function QuizPlate({
+  entryKey,
+  quiz,
+  index,
+  active,
+  near,
+  answer,
+  quizStreak = 0,
+  onAnswer,
+  onRead,
+  onStep,
+}: Props) {
   const { t } = useTranslation();
   const answered = answer !== undefined;
   const right = answered && answer === quiz.correct;
@@ -42,11 +55,27 @@ export const QuizPlate = memo(function QuizPlate({ quiz, index, active, near, an
               <CircleHelp size={14} aria-hidden="true" />
               <span>{t(`quiz.${quiz.kind}`)}</span>
             </span>
-            <span />
+            {quizStreak >= 2 ? (
+              <span className="plate-chip plate-why tnum">
+                <Flame size={14} aria-hidden="true" />
+                <span>{t("quiz.combo", { count: quizStreak })}</span>
+              </span>
+            ) : (
+              <span />
+            )}
           </div>
           <div className="plate-body quiz-body">
-            <h2 className="quiz-prompt rise" data-len={quiz.prompt.length > 110 ? "long" : quiz.prompt.length > 60 ? "mid" : "short"} style={{ "--d": 0 } as React.CSSProperties} lang={quiz.lang}>
-              {quiz.kind === "first" ? t("quiz.firstPrompt") : quiz.kind === "blank" ? quiz.prompt : `“${quiz.prompt}”`}
+            <h2
+              className="quiz-prompt rise"
+              data-len={quiz.prompt.length > 110 ? "long" : quiz.prompt.length > 60 ? "mid" : "short"}
+              style={{ "--d": 0 } as React.CSSProperties}
+              lang={quiz.lang}
+            >
+              {quiz.kind === "first"
+                ? t("quiz.firstPrompt")
+                : quiz.kind === "blank" || quiz.kind === "hook"
+                  ? quiz.prompt
+                  : `“${quiz.prompt}”`}
             </h2>
             <ul className="quiz-options rise" style={{ "--d": 1 } as React.CSSProperties}>
               {quiz.options.map((o, i) => {
@@ -59,7 +88,10 @@ export const QuizPlate = memo(function QuizPlate({ quiz, index, active, near, an
                       data-state={state}
                       disabled={answered}
                       lang={quiz.lang}
-                      onClick={() => onAnswer(i)}
+                      onClick={() => {
+                        navigator.vibrate?.(i === quiz.correct ? 12 : 24);
+                        onAnswer(entryKey, i, quiz.correct);
+                      }}
                     >
                       <span className="quiz-key" aria-hidden="true">
                         {state === "right" ? (

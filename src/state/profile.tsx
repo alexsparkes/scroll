@@ -18,28 +18,49 @@ import {
   encodeProfile,
   flatWeights,
   weightsFromQuiz,
-  type Mode,
   type Interest,
+  type Mode,
+  type PairChoice,
   type Profile,
   type SignalKind,
 } from "../lib/profile";
-import { isTopicId, type TopicId } from "../lib/topics";
+import { isTopicId, TOPIC_IDS, type TopicId } from "../lib/topics";
 import { classifyArticle } from "../lib/discovery";
+import { isAllowedArticleTitle, isLang } from "../lib/wiki";
+import { sendPulseSignal } from "../lib/pulse";
 import { storage } from "../lib/storage";
 
 const KEY = "scroll.profile.v1";
+const CLASSIFIED_MAX = 200;
+
+function validInterest(x: unknown): x is Interest {
+  if (!x || typeof x !== "object" || Array.isArray(x)) return false;
+  const o = x as Record<string, unknown>;
+  return typeof o.lang === "string" && isLang(o.lang) && typeof o.title === "string" && isAllowedArticleTitle(o.title);
+}
 
 function load(): Profile {
-  const stored = storage.get<Profile | null>(KEY, null);
-  if (!stored || stored.v !== 1 || !stored.weights) return emptyProfile();
+  const raw = storage.get<unknown>(KEY, null);
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return emptyProfile();
+  const stored = raw as Partial<Profile>;
+  if (stored.v !== 1 || !stored.weights || typeof stored.weights !== "object") return emptyProfile();
   const base = emptyProfile();
+  const weights = flatWeights();
+  for (const id of TOPIC_IDS) {
+    const v = Number((stored.weights as Record<string, unknown>)[id]);
+    if (Number.isFinite(v)) weights[id] = clampWeight(v);
+  }
+  const mode: Mode = stored.mode === "random" || stored.mode === "focused" ? stored.mode : "balanced";
   return decay({
     ...base,
-    ...stored,
-    weights: { ...flatWeights(), ...stored.weights },
-    picks: (stored.picks ?? []).filter(isTopicId),
-    interests: Array.isArray(stored.interests) ? stored.interests.slice(0, 12) : [],
-    following: Array.isArray(stored.following) ? stored.following.slice(0, 60) : [],
+    decided: !!stored.decided,
+    mode,
+    weights,
+    signals: typeof stored.signals === "number" && Number.isFinite(stored.signals) ? Math.max(0, stored.signals) : 0,
+    picks: Array.isArray(stored.picks) ? stored.picks.filter((x): x is TopicId => typeof x === "string" && isTopicId(x)) : [],
+    interests: Array.isArray(stored.interests) ? stored.interests.filter(validInterest).slice(0, 12) : [],
+    following: Array.isArray(stored.following) ? stored.following.filter(validInterest).slice(0, 60) : [],
+    updatedAt: typeof stored.updatedAt === "number" && Number.isFinite(stored.updatedAt) ? stored.updatedAt : Date.now(),
   });
 }
 
@@ -53,7 +74,7 @@ interface ProfileContextValue {
   profile: Profile;
   /** True once the quiz was answered or skipped. */
   decided: boolean;
-  completeQuiz: (picks: TopicId[], chosen: TopicId[][]) => void;
+  completeQuiz: (picks: TopicId[], choices: PairChoice[]) => void;
   skipQuiz: () => void;
   retakeQuiz: () => void;
   setWeight: (topic: TopicId, weight: number) => void;
@@ -89,12 +110,12 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const completeQuiz = useCallback(
-    (picks: TopicId[], chosen: TopicId[][]) =>
+    (picks: TopicId[], choices: PairChoice[]) =>
       commit((p) => ({
         ...p,
         decided: true,
         picks,
-        weights: weightsFromQuiz(picks, chosen),
+        weights: weightsFromQuiz(picks, choices),
         mode: picks.length > 0 ? "balanced" : p.mode,
       })),
     [commit]
@@ -108,6 +129,7 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
       commit((p) => ({ ...p, weights: { ...p.weights, [topic]: clampWeight(weight) } })),
     [commit]
   );
+
   const setMode = useCallback((mode: Mode) => commit((p) => ({ ...p, mode })), [commit]);
 
   const apply = useCallback(
@@ -116,7 +138,11 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
         const weights = { ...p.weights };
         if (topics.length > 0) {
           const share = SIGNAL_DELTA[kind] / topics.length;
-          for (const id of topics) weights[id] = clampWeight(Math.min(MAX_WEIGHT, weights[id] + share));
+          for (const id of topics) {
+            // Keep explicitly muted topics at 0 unless user positively saves/reads them.
+            if (weights[id] === 0 && share < 0) continue;
+            weights[id] = clampWeight(Math.min(MAX_WEIGHT, weights[id] + share));
+          }
         }
         const interests =
           ref && (kind === "save" || kind === "read")
@@ -132,13 +158,14 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
 
   const signal = useCallback(
     (ref: SignalRef, kind: SignalKind) => {
+      if (isLang(ref.lang)) sendPulseSignal(ref.lang, ref.title, kind);
       const p = latest.current;
       if (!p.decided || p.mode === "random") return;
       if (ref.topic && isTopicId(ref.topic)) {
         apply([ref.topic], kind, ref);
         return;
       }
-      // Dwell/skip on topic-less articles teach nothing; saves and reads ask the topic model.
+      // Dwell/skip on topic-less articles teach nothing locally; save/read/less ask the topic model.
       if (kind === "dwell" || kind === "skip") return;
       const key = `${ref.lang}:${ref.title}`;
       const known = classified.current.get(key);
@@ -146,9 +173,12 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
         apply(known, kind, ref);
         return;
       }
-      apply([], kind, ref); // remember the seed right away
+      if (kind === "save" || kind === "read") apply([], kind, ref); // remember the seed right away
       void classifyArticle(ref.lang, ref.title).then((topics) => {
         classified.current.set(key, topics);
+        if (classified.current.size > CLASSIFIED_MAX) {
+          classified.current.delete(classified.current.keys().next().value!);
+        }
         if (topics.length > 0) apply(topics, kind);
       });
     },
@@ -166,11 +196,13 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
       })),
     [commit]
   );
+
   const unfollow = useCallback(
     (lang: string, title: string) =>
       commit((p) => ({ ...p, following: p.following.filter((f) => !(f.lang === lang && f.title === title)) })),
     [commit]
   );
+
   const isFollowing = useCallback(
     (lang: string, title: string) => profile.following.some((f) => f.lang === lang && f.title === title),
     [profile.following]
@@ -211,7 +243,21 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
       reset,
       latest,
     }),
-    [profile, completeQuiz, skipQuiz, retakeQuiz, setWeight, setMode, signal, follow, unfollow, isFollowing, exportCode, importCode, reset]
+    [
+      profile,
+      completeQuiz,
+      skipQuiz,
+      retakeQuiz,
+      setWeight,
+      setMode,
+      signal,
+      follow,
+      unfollow,
+      isFollowing,
+      exportCode,
+      importCode,
+      reset,
+    ]
   );
 
   return <ProfileContext.Provider value={value}>{children}</ProfileContext.Provider>;

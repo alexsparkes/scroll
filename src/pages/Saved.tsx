@@ -1,13 +1,15 @@
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useSearchParams } from "react-router";
-import { Bookmark, Check, FolderPlus, Share2, Trash2, X } from "lucide-react";
+import { Bookmark, Check, FolderPlus, Play, Share2, Trash2, X } from "lucide-react";
 import { useSaved, type SavedArticle } from "../state/saved";
 import { useToast } from "../state/toast";
 import { ArticleRow } from "../components/ArticleRow";
-import { isLang, type Article } from "../lib/wiki";
+import { PlateFeed } from "../components/PlateFeed";
+import { isAllowedArticleTitle, isLang, type Article } from "../lib/wiki";
 import { listLink } from "../lib/links";
 import { loadSharedList } from "../lib/importList";
+import type { Entry } from "../lib/entries";
 
 type Filter = "unread" | "all" | "read";
 const FILTERS: Filter[] = ["unread", "all", "read"];
@@ -24,16 +26,33 @@ const toArticle = (s: SavedArticle): Article => ({
 
 export default function Saved() {
   const { t } = useTranslation();
-  const { saved, toggleRead, remove, restore, lists, addList, deleteList, setList } = useSaved();
+  const { saved, toggleRead, remove, restore, restoreMany, lists, addList, deleteList, setList } = useSaved();
   const [params, setParams] = useSearchParams();
   const [list, setListFilter] = useState<string | null>(null);
   const [moving, setMoving] = useState<string | null>(null);
   const [newName, setNewName] = useState("");
   const [importing, setImporting] = useState(false);
-  const sharedName = params.get("list");
-  const sharedRefs = (params.get("items") ?? "").split("|").filter((r) => isLang(r.split(":")[0]) && r.includes(":")).slice(0, 30);
+  const [playing, setPlaying] = useState<{ title: string; articles: Article[] } | null>(null);
+  const [playIndex, setPlayIndex] = useState(0);
   const toast = useToast();
   const [filter, setFilter] = useState<Filter>("unread");
+
+  const sharedName = useMemo(() => {
+    const raw = params.get("list")?.trim().slice(0, 40) ?? "";
+    return raw || null;
+  }, [params]);
+
+  const sharedRefs = useMemo(() => {
+    const raw = (params.get("items") ?? "").slice(0, 8192);
+    return raw
+      .split("|", 31)
+      .filter((r) => {
+        const i = r.indexOf(":");
+        if (i < 1) return false;
+        return isLang(r.slice(0, i)) && isAllowedArticleTitle(r.slice(i + 1).trim());
+      })
+      .slice(0, 30);
+  }, [params]);
 
   const visible = useMemo(
     () =>
@@ -46,15 +65,45 @@ export default function Saved() {
   const movingItem = saved.find((a) => a.id === moving);
 
   const importShared = async () => {
-    if (!sharedName) return;
+    if (!sharedName || sharedRefs.length === 0) return;
     setImporting(true);
-    (await loadSharedList(sharedRefs, sharedName)).forEach(restore);
-    addList(sharedName);
-    setImporting(false);
-    setListFilter(sharedName);
-    setFilter("all");
-    setParams({}, { replace: true });
-    toast.show(t("lists.imported", { name: sharedName }));
+    try {
+      const loaded = await loadSharedList(sharedRefs, sharedName);
+      if (loaded.length === 0) {
+        toast.show(t("search.error"));
+        return;
+      }
+      restoreMany(loaded);
+      addList(sharedName);
+      setListFilter(sharedName);
+      setFilter("all");
+      setParams({}, { replace: true });
+      toast.show(t("lists.imported", { name: sharedName }));
+    } finally {
+      setImporting(false);
+    }
+  };
+
+  const playShared = async () => {
+    if (!sharedName || sharedRefs.length === 0) return;
+    setImporting(true);
+    try {
+      const loaded = await loadSharedList(sharedRefs, sharedName);
+      if (loaded.length === 0) {
+        toast.show(t("search.error"));
+        return;
+      }
+      setPlayIndex(0);
+      setPlaying({ title: sharedName, articles: loaded.map(toArticle) });
+    } finally {
+      setImporting(false);
+    }
+  };
+
+  const playCurrent = () => {
+    if (visible.length === 0) return;
+    setPlayIndex(0);
+    setPlaying({ title: list ?? t("saved.title"), articles: visible.map(toArticle) });
   };
 
   const shareList = async () => {
@@ -71,12 +120,49 @@ export default function Saved() {
     }
   };
 
+  if (playing) {
+    const entries: Entry[] = [
+      {
+        kind: "hero",
+        key: `hero:list:${playing.title}`,
+        article: {
+          id: `list:${playing.title}`,
+          lang: playing.articles[0]?.lang ?? "en",
+          title: playing.title,
+          extract: t("saved.count", { count: playing.articles.length }),
+          image: playing.articles.find((a) => a.image)?.image,
+          minutes: 0,
+        },
+      },
+      ...playing.articles.map((article) => ({ kind: "article" as const, key: article.id, article })),
+    ];
+    return (
+      <PlateFeed
+        entries={entries}
+        loading={false}
+        failed={false}
+        retry={() => setPlaying(null)}
+        activeIndex={playIndex}
+        setActiveIndex={setPlayIndex}
+        label={playing.title}
+        hero={{
+          following: false,
+          onBack: () => setPlaying(null),
+          onRead: false,
+          stat: t("saved.count", { count: playing.articles.length }),
+        }}
+      />
+    );
+  }
+
   const empty =
     saved.length === 0
       ? { title: t("saved.emptyTitle"), body: t("saved.emptyBody"), cta: true }
-      : filter === "unread"
-        ? { title: t("saved.emptyUnreadTitle"), body: t("saved.emptyUnreadBody"), cta: false }
-        : { title: t("saved.emptyReadTitle"), body: t("saved.emptyReadBody"), cta: false };
+      : list !== null && filter === "all"
+        ? { title: t("lists.emptyTitle"), body: t("lists.emptyBody"), cta: false }
+        : filter === "unread"
+          ? { title: t("saved.emptyUnreadTitle"), body: t("saved.emptyUnreadBody"), cta: false }
+          : { title: t("saved.emptyReadTitle"), body: t("saved.emptyReadBody"), cta: false };
 
   return (
     <div className="page">
@@ -86,12 +172,19 @@ export default function Saved() {
           <p className="mt-3 text-lg text-muted tnum">{t("saved.count", { count: saved.length })}</p>
         </div>
         {saved.length > 0 && (
-          <div className="segmented" role="group" aria-label={t("saved.filterLabel")}>
-            {FILTERS.map((f) => (
-              <button key={f} type="button" aria-pressed={filter === f} onClick={() => setFilter(f)}>
-                {t(`saved.${f}`)}
+          <div className="flex flex-wrap items-center gap-3">
+            {visible.length > 0 && (
+              <button type="button" className="btn !min-h-10" onClick={playCurrent}>
+                <Play size={16} aria-hidden="true" /> {t("lists.playFeed")}
               </button>
-            ))}
+            )}
+            <div className="segmented" role="group" aria-label={t("saved.filterLabel")}>
+              {FILTERS.map((f) => (
+                <button key={f} type="button" aria-pressed={filter === f} onClick={() => setFilter(f)}>
+                  {t(`saved.${f}`)}
+                </button>
+              ))}
+            </div>
           </div>
         )}
       </header>
@@ -101,7 +194,10 @@ export default function Saved() {
           <p className="font-display text-[1.75rem] leading-tight">{t("lists.inviteTitle", { name: sharedName })}</p>
           <p className="mt-1 text-muted">{t("lists.inviteBody", { count: sharedRefs.length })}</p>
           <div className="mt-4 flex flex-wrap gap-3">
-            <button type="button" className="btn btn-primary" disabled={importing} onClick={() => void importShared()}>
+            <button type="button" className="btn btn-primary" disabled={importing} onClick={() => void playShared()}>
+              <Play size={16} aria-hidden="true" /> {t("lists.playFeed")}
+            </button>
+            <button type="button" className="btn" disabled={importing} onClick={() => void importShared()}>
               {t("lists.inviteSave")}
             </button>
             <button type="button" className="btn" onClick={() => setParams({}, { replace: true })}>

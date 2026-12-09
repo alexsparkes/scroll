@@ -1,16 +1,39 @@
 import i18n from "i18next";
 import { initReactI18next } from "react-i18next";
 import LanguageDetector from "i18next-browser-languagedetector";
-import en from "./locales/en";
-import es from "./locales/es";
-import fr from "./locales/fr";
-import de from "./locales/de";
-import pt from "./locales/pt";
-import it from "./locales/it";
-import ja from "./locales/ja";
-import { LANGUAGES } from "./lib/wiki";
+import en, { type Resources } from "./locales/en";
+import { LANGUAGES, isLang, type LangCode } from "./lib/wiki";
 
 const supportedLngs = LANGUAGES.map((l) => l.code);
+
+/** Non-English locales are code-split and downloaded only when needed (~90 KB saved on initial load). */
+const loaders: Record<Exclude<LangCode, "en">, () => Promise<{ default: Resources }>> = {
+  es: () => import("./locales/es"),
+  fr: () => import("./locales/fr"),
+  de: () => import("./locales/de"),
+  pt: () => import("./locales/pt"),
+  it: () => import("./locales/it"),
+  ja: () => import("./locales/ja"),
+};
+
+const loaded = new Set<string>(["en"]);
+
+export async function loadLocale(code: string): Promise<void> {
+  const base = code.split("-")[0];
+  if (!isLang(base) || base === "en" || loaded.has(base)) return;
+  try {
+    const mod = await loaders[base]();
+    i18n.addResourceBundle(base, "translation", mod.default, true, true);
+    loaded.add(base);
+  } catch {
+    /* fall back gracefully to English */
+  }
+}
+
+export async function switchLanguage(code: LangCode): Promise<void> {
+  await loadLocale(code);
+  await i18n.changeLanguage(code);
+}
 
 void i18n
   .use(LanguageDetector)
@@ -18,17 +41,12 @@ void i18n
   .init({
     resources: {
       en: { translation: en },
-      es: { translation: es },
-      fr: { translation: fr },
-      de: { translation: de },
-      pt: { translation: pt },
-      it: { translation: it },
-      ja: { translation: ja },
     },
     fallbackLng: "en",
     supportedLngs,
     nonExplicitSupportedLngs: true,
     load: "languageOnly",
+    partialBundledLanguages: true,
     interpolation: { escapeValue: false },
     detection: {
       order: ["localStorage", "navigator"],
@@ -39,9 +57,16 @@ void i18n
   });
 
 const syncHtmlLang = (lng?: string) => {
-  document.documentElement.lang = (lng ?? "en").split("-")[0];
+  const base = (lng ?? "en").split("-")[0];
+  document.documentElement.lang = base;
+  if (base !== "en" && !loaded.has(base)) {
+    void loadLocale(base).then(() => {
+      if (loaded.has(base)) void i18n.changeLanguage(base);
+    });
+  }
 };
-syncHtmlLang(i18n.resolvedLanguage);
+
+syncHtmlLang(i18n.resolvedLanguage ?? i18n.language);
 i18n.on("languageChanged", syncHtmlLang);
 
 export default i18n;

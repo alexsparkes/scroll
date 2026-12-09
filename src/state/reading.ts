@@ -19,7 +19,8 @@ const KEY = "scroll.reading.v1";
 const DEFAULT: Reading = { font: "default", size: "m", spacing: "normal" };
 
 function load(): Reading {
-  const s = storage.get<Partial<Reading>>(KEY, {});
+  const raw = storage.get<unknown>(KEY, null);
+  const s = raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Partial<Reading>) : {};
   return {
     font: FONTS.includes(s.font as FontId) ? (s.font as FontId) : DEFAULT.font,
     size: SIZES.includes(s.size as SizeId) ? (s.size as SizeId) : DEFAULT.size,
@@ -55,6 +56,13 @@ export function setReading(patch: Partial<Reading>) {
   state = { ...state, ...patch };
   storage.set(KEY, state);
   apply(state);
+  listeners.forEach((l) => l());
+}
+
+export function resetReading() {
+  state = { ...DEFAULT };
+  storage.remove(KEY);
+  if (typeof document !== "undefined") apply(state);
   listeners.forEach((l) => l());
 }
 

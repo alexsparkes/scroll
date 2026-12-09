@@ -13,13 +13,21 @@ import type { Interest } from "../lib/profile";
 export function DailyCard() {
   const { t } = useTranslation();
   const stats = useStats();
-  const done = !!stats.daily[dayKey()];
+  const today = dayKey();
+  const done = !!stats.daily[today];
+  const score = stats.dailyScores?.[today];
   const streak = streakOf(stats);
   return (
     <Link to="/daily" className="daily-card">
       <span className="min-w-0">
         <span className="block font-display text-[2rem] leading-none">{t("daily.title")}</span>
-        <span className="mt-2 block text-muted">{done ? t("daily.doneToday") : t("daily.hint")}</span>
+        <span className="mt-2 block text-muted">
+          {done
+            ? score && score.total > 0
+              ? `${t("daily.doneToday")} · ${t("daily.scoreLabel", { right: score.right, total: score.total })}`
+              : t("daily.doneToday")
+            : t("daily.hint")}
+        </span>
       </span>
       <span className="flex flex-none items-center gap-3">
         {streak > 0 && (
