@@ -133,9 +133,12 @@ export function PlateFeed({
 
   // Single persistent IntersectionObserver + passive scroll sync fallback so
   // fast flicks or virtualized placeholder->Plate swaps can NEVER stall activeIndex.
+  // CRITICAL: depends on `hasEntries` because `<div ref={scroller}>` only mounts once entries arrive!
+  const hasEntries = entries.length > 0;
   const ioRef = useRef<IntersectionObserver | null>(null);
   const observed = useRef(new WeakSet<Element>());
   useEffect(() => {
+    if (!hasEntries) return;
     const el = scroller.current;
     if (!el) return;
     const io = new IntersectionObserver(
@@ -147,7 +150,7 @@ export function PlateFeed({
           }
         }
       },
-      { root: el, threshold: 0.6 }
+      { root: el, threshold: 0.55 }
     );
     ioRef.current = io;
     observed.current = new WeakSet();
@@ -157,32 +160,38 @@ export function PlateFeed({
     });
 
     let raf = 0;
+    const syncNow = () => {
+      const h = el.clientHeight;
+      if (h <= 0 || entriesLenRef.current === 0) return;
+      const i = Math.round(el.scrollTop / h);
+      const clamped = Math.max(0, Math.min(entriesLenRef.current - 1, i));
+      if (clamped !== activeIndexRef.current) {
+        setActiveIndex(clamped);
+      }
+    };
     const syncFromScroll = () => {
       if (raf) return;
       raf = window.requestAnimationFrame(() => {
         raf = 0;
-        const h = el.clientHeight;
-        if (h <= 0) return;
-        const i = Math.round(el.scrollTop / h);
-        const clamped = Math.max(0, Math.min(entriesLenRef.current - 1, i));
-        if (clamped !== activeIndexRef.current && entriesLenRef.current > 0) {
-          setActiveIndex(clamped);
-        }
+        syncNow();
       });
     };
     el.addEventListener("scroll", syncFromScroll, { passive: true });
+    el.addEventListener("scrollend", syncNow, { passive: true });
 
     return () => {
       io.disconnect();
       ioRef.current = null;
       el.removeEventListener("scroll", syncFromScroll);
+      el.removeEventListener("scrollend", syncNow);
       if (raf) window.cancelAnimationFrame(raf);
     };
-  }, [setActiveIndex]);
+  }, [setActiveIndex, hasEntries]);
 
   // Re-observe whenever entries append OR activeIndex shifts (so newly materialized
   // Plate nodes replacing placeholder <section>s are always observed).
   useEffect(() => {
+    if (!hasEntries) return;
     const el = scroller.current;
     const io = ioRef.current;
     if (!el || !io) return;
@@ -192,7 +201,7 @@ export function PlateFeed({
         io.observe(n);
       }
     });
-  }, [entries.length, activeIndex]);
+  }, [hasEntries, entries.length, activeIndex]);
 
   // Keep the runway long.
   useEffect(() => {

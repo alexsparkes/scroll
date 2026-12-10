@@ -81,8 +81,40 @@ function ReaderSheet({
   const aaBtn = useRef<HTMLButtonElement>(null);
   const aaPanel = useRef<HTMLDivElement>(null);
   const closingRef = useRef(false);
+  const closeTimerRef = useRef<number | null>(null);
   const [trail, setTrail] = useState<ReaderTarget[]>([]);
   const trailTitle = trail.at(-1)?.title ?? null;
+
+  useEffect(() => {
+    return () => {
+      if (closeTimerRef.current !== null) window.clearTimeout(closeTimerRef.current);
+    };
+  }, []);
+
+  /** Slide the reader sheet out smoothly (down on mobile, right on desktop) before unmounting. */
+  const animateClose = useCallback(() => {
+    if (closingRef.current) return;
+    closingRef.current = true;
+    setAa(false);
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const el = sheet.current;
+    if (reduce || !el) {
+      close();
+      return;
+    }
+    const isDesktop = window.innerWidth >= 1024;
+    // Clear entrance animation fill so inline transform transition takes effect cleanly.
+    el.style.animation = "none";
+    void el.offsetHeight;
+    el.style.transition = "transform 240ms cubic-bezier(0.22, 1, 0.36, 1)";
+    el.style.transform = isDesktop ? "translateX(100%)" : "translateY(100%)";
+    if (scrim.current) {
+      scrim.current.style.animation = "none";
+      scrim.current.style.transition = "opacity 200ms ease";
+      scrim.current.style.opacity = "0";
+    }
+    closeTimerRef.current = window.setTimeout(close, 230);
+  }, [close]);
 
   // Natural mobile drag-down-to-dismiss for the Reader sheet.
   const sheetDrag = useRef<{ y0: number; x0: number; t0: number; dy: number; active: boolean; locked: boolean } | null>(null);
@@ -116,10 +148,12 @@ function ReaderSheet({
     d.dy = dy;
     const el = sheet.current;
     if (el) {
+      el.style.animation = "none";
       el.style.transition = "none";
       el.style.transform = `translateY(${dy}px)`;
     }
     if (scrim.current) {
+      scrim.current.style.animation = "none";
       scrim.current.style.opacity = String(Math.max(0.15, 1 - dy / 420));
     }
   }, []);
@@ -140,7 +174,7 @@ function ReaderSheet({
         scrim.current.style.transition = "opacity 180ms ease";
         scrim.current.style.opacity = "0";
       }
-      window.setTimeout(close, 190);
+      closeTimerRef.current = window.setTimeout(close, 190);
     } else {
       if (el) {
         el.style.transition = "transform 260ms cubic-bezier(0.22, 1, 0.36, 1)";
@@ -173,6 +207,7 @@ function ReaderSheet({
     if (dy < 0) return;
     d.dy = dy;
     if (aaPanel.current) {
+      aaPanel.current.style.animation = "none";
       aaPanel.current.style.transition = "none";
       aaPanel.current.style.transform = `translateY(${dy}px)`;
     }
@@ -208,7 +243,7 @@ function ReaderSheet({
     };
   }, []);
 
-  // Escape closes Aa panel first, then the Reader sheet.
+  // Escape closes Aa panel first, then slides the Reader sheet out.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
@@ -216,12 +251,12 @@ function ReaderSheet({
         setAa(false);
         aaBtn.current?.focus();
       } else {
-        close();
+        animateClose();
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [close, aa]);
+  }, [animateClose, aa]);
 
   // Clicking or tapping anywhere outside the Aa panel closes it immediately.
   useEffect(() => {
@@ -379,7 +414,7 @@ function ReaderSheet({
 
   return (
     <>
-      <div ref={scrim} className="reader-scrim" onClick={close} aria-hidden="true" />
+      <div ref={scrim} className="reader-scrim" onClick={animateClose} aria-hidden="true" />
       <div
         ref={sheet}
         className="reader"
@@ -406,7 +441,7 @@ function ReaderSheet({
               <ArrowLeft size={22} />
             </button>
           ) : (
-            <button type="button" className="icon-btn" onClick={close} aria-label={t("reader.close")}>
+            <button type="button" className="icon-btn" onClick={animateClose} aria-label={t("reader.close")}>
               <X size={22} />
             </button>
           )}
@@ -460,7 +495,7 @@ function ReaderSheet({
             <ExternalLink size={21} />
           </a>
           {trailTitle && (
-            <button type="button" className="icon-btn" onClick={close} aria-label={t("reader.close")}>
+            <button type="button" className="icon-btn" onClick={animateClose} aria-label={t("reader.close")}>
               <X size={22} />
             </button>
           )}
