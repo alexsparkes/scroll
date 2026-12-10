@@ -1,5 +1,5 @@
 /* Scroll service worker: keeps the app shell, recent articles and their pictures available offline. */
-const VERSION = "v3";
+const VERSION = "v4";
 const SHELL = `scroll-shell-${VERSION}`;
 const ASSETS = `scroll-assets-${VERSION}`;
 const IMAGES = `scroll-img-${VERSION}`;
@@ -59,18 +59,22 @@ function store(e, name, req, res, max) {
   );
 }
 
-async function networkFirst(e, req, name, max) {
+async function networkFirst(e, req, name, max, fallbackUrl = null) {
   try {
     const res = await fetch(req);
     if (res.ok && res.type !== "opaque") {
       store(e, name, req, res, max);
     }
     return res;
-  } catch (err) {
+  } catch {
     const cache = await caches.open(name);
     const hit = await cache.match(req);
     if (hit) return hit;
-    throw err;
+    if (fallbackUrl) {
+      const fb = await cache.match(fallbackUrl);
+      if (fb) return fb;
+    }
+    return Response.error();
   }
 }
 
@@ -78,12 +82,16 @@ async function cacheFirst(e, req, name, max, rejectHtml = false) {
   const cache = await caches.open(name);
   const hit = await cache.match(req);
   if (hit) return hit;
-  const res = await fetch(req);
-  const ct = res.headers.get("content-type") || "";
-  if (res.ok && res.type !== "opaque" && (!rejectHtml || !ct.includes("text/html"))) {
-    store(e, name, req, res, max);
+  try {
+    const res = await fetch(req);
+    const ct = res.headers.get("content-type") || "";
+    if (res.ok && res.type !== "opaque" && (!rejectHtml || !ct.includes("text/html"))) {
+      store(e, name, req, res, max);
+    }
+    return res;
+  } catch {
+    return Response.error();
   }
-  return res;
 }
 
 self.addEventListener("fetch", (e) => {
@@ -114,8 +122,11 @@ self.addEventListener("fetch", (e) => {
     return;
   }
 
-  if (url.origin === self.location.origin && (SHELL_URLS.includes(url.pathname) || url.pathname.startsWith("/index/"))) {
-    e.respondWith(networkFirst(e, req, SHELL, 0));
+  if (
+    url.origin === self.location.origin &&
+    ((!url.search && SHELL_URLS.includes(url.pathname)) || url.pathname.startsWith("/index/"))
+  ) {
+    e.respondWith(networkFirst(e, req, SHELL, 0, url.pathname === "/" ? "/" : null));
     return;
   }
 

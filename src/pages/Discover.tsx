@@ -78,7 +78,8 @@ function DiscoverBody({
   const mostRead = (feed.mostread?.articles ?? []).filter((p) => isArticleTitle(p.title)).slice(0, 10);
   const events = (feed.onthisday ?? []).filter((e) => e.pages?.length).slice(0, 6);
   const picture = feed.image;
-  const pictureSrc = picture?.thumbnail?.source ? resizeThumb(picture.thumbnail.source, 1100) : undefined;
+  const pictureRaw = picture?.thumbnail?.source;
+  const pictureSrc = pictureRaw ? resizeThumb(pictureRaw, 960, picture?.image?.width) : undefined;
   const pictureDesc = picture?.description?.text ? stripTags(picture.description.text).trim() : "";
   const pictureArtist = picture?.artist?.text ? stripTags(picture.artist.text).trim() : "";
 
@@ -112,6 +113,11 @@ function DiscoverBody({
                     src={resizeThumb(featured.image.src, 960)}
                     alt=""
                     crossOrigin="anonymous"
+                    onError={(e) => {
+                      const img = e.currentTarget;
+                      if (featured.image && img.src !== featured.image.src) img.src = featured.image.src;
+                      else img.style.display = "none";
+                    }}
                     className="aspect-[4/3] w-full object-cover transition-transform duration-700 ease-out group-hover:scale-[1.025] motion-reduce:transition-none"
                     fetchPriority="high"
                   />
@@ -209,6 +215,11 @@ function DiscoverBody({
               alt={pictureDesc || picture.title}
               loading="lazy"
               crossOrigin="anonymous"
+              onError={(e) => {
+                const img = e.currentTarget;
+                if (pictureRaw && img.src !== pictureRaw) img.src = pictureRaw;
+                else img.style.display = "none";
+              }}
               className="max-h-[70dvh] w-full rounded-[22px] bg-raised object-cover"
             />
             <figcaption className="max-w-[42ch] text-[0.9375rem] leading-relaxed text-muted">

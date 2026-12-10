@@ -107,7 +107,9 @@ function cleanSrcset(srcset: string): string | null {
 }
 
 export function prepareArticleHtml(raw: string): string {
-  const doc = new DOMParser().parseFromString(raw, "text/html");
+  // Strip Parsoid's `<base href="//en.wikipedia.org/wiki/">` before parsing so
+  // DOMParser never triggers a CSP `base-uri 'self'` violation in Chromium.
+  const doc = new DOMParser().parseFromString(raw.replace(/<base\b[^>]*>/gi, ""), "text/html");
   const root = doc.body;
 
   // Drop reference-like sections wholesale before sanitizing.

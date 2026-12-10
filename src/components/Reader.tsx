@@ -73,11 +73,127 @@ function ReaderSheet({
   const [attempt, setAttempt] = useState(0);
   const [scrolled, setScrolled] = useState(false);
   const [aa, setAa] = useState(false);
+  const [heroState, setHeroState] = useState<{ src: string; mode: "fallback" | "hidden" } | null>(null);
   const sheet = useRef<HTMLDivElement>(null);
+  const scrim = useRef<HTMLDivElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const progress = useRef<HTMLDivElement>(null);
+  const aaBtn = useRef<HTMLButtonElement>(null);
+  const aaPanel = useRef<HTMLDivElement>(null);
+  const closingRef = useRef(false);
   const [trail, setTrail] = useState<ReaderTarget[]>([]);
   const trailTitle = trail.at(-1)?.title ?? null;
+
+  // Natural mobile drag-down-to-dismiss for the Reader sheet.
+  const sheetDrag = useRef<{ y0: number; x0: number; t0: number; dy: number; active: boolean; locked: boolean } | null>(null);
+  const onSheetTouchStart = useCallback((e: React.TouchEvent) => {
+    if (window.innerWidth >= 1024 || e.touches.length !== 1 || closingRef.current) return;
+    if (aaPanel.current?.contains(e.target as Node)) return;
+    const touch = e.touches[0];
+    const inHeader = !!(e.target as HTMLElement).closest(".reader-bar, .reader-grab");
+    const atTop = (scroller.current?.scrollTop ?? 0) <= 1;
+    if (!inHeader && !atTop) return;
+    sheetDrag.current = { y0: touch.clientY, x0: touch.clientX, t0: performance.now(), dy: 0, active: false, locked: false };
+  }, []);
+  const onSheetTouchMove = useCallback((e: React.TouchEvent) => {
+    const d = sheetDrag.current;
+    if (!d || d.locked || e.touches.length !== 1) return;
+    const touch = e.touches[0];
+    const dy = touch.clientY - d.y0;
+    const dx = Math.abs(touch.clientX - d.x0);
+    if (!d.active) {
+      if (dy < 8) {
+        if (dy < -8 || dx > 12) d.locked = true;
+        return;
+      }
+      if (dx > dy) {
+        d.locked = true;
+        return;
+      }
+      d.active = true;
+    }
+    if (dy < 0) return;
+    d.dy = dy;
+    const el = sheet.current;
+    if (el) {
+      el.style.transition = "none";
+      el.style.transform = `translateY(${dy}px)`;
+    }
+    if (scrim.current) {
+      scrim.current.style.opacity = String(Math.max(0.15, 1 - dy / 420));
+    }
+  }, []);
+  const onSheetTouchEnd = useCallback(() => {
+    const d = sheetDrag.current;
+    sheetDrag.current = null;
+    if (!d || !d.active) return;
+    const el = sheet.current;
+    const dt = Math.max(1, performance.now() - d.t0);
+    const velocity = d.dy / dt;
+    if (d.dy > 110 || velocity > 0.55) {
+      closingRef.current = true;
+      if (el) {
+        el.style.transition = "transform 200ms cubic-bezier(0.22, 1, 0.36, 1)";
+        el.style.transform = "translateY(100%)";
+      }
+      if (scrim.current) {
+        scrim.current.style.transition = "opacity 180ms ease";
+        scrim.current.style.opacity = "0";
+      }
+      window.setTimeout(close, 190);
+    } else {
+      if (el) {
+        el.style.transition = "transform 260ms cubic-bezier(0.22, 1, 0.36, 1)";
+        el.style.transform = "";
+      }
+      if (scrim.current) {
+        scrim.current.style.transition = "opacity 220ms ease";
+        scrim.current.style.opacity = "";
+      }
+    }
+  }, [close]);
+
+  // Natural mobile drag-down-to-dismiss for the Aa bottom sheet.
+  const aaDrag = useRef<{ y0: number; t0: number; dy: number; active: boolean } | null>(null);
+  const onAaTouchStart = useCallback((e: React.TouchEvent) => {
+    if (window.innerWidth >= 640 || e.touches.length !== 1) return;
+    const panel = aaPanel.current;
+    const inGrab = !!(e.target as HTMLElement).closest(".sheet-grab");
+    if (!inGrab && panel && panel.scrollTop > 1) return;
+    aaDrag.current = { y0: e.touches[0].clientY, t0: performance.now(), dy: 0, active: false };
+  }, []);
+  const onAaTouchMove = useCallback((e: React.TouchEvent) => {
+    const d = aaDrag.current;
+    if (!d || e.touches.length !== 1) return;
+    const dy = e.touches[0].clientY - d.y0;
+    if (!d.active) {
+      if (dy < 8) return;
+      d.active = true;
+    }
+    if (dy < 0) return;
+    d.dy = dy;
+    if (aaPanel.current) {
+      aaPanel.current.style.transition = "none";
+      aaPanel.current.style.transform = `translateY(${dy}px)`;
+    }
+  }, []);
+  const onAaTouchEnd = useCallback(() => {
+    const d = aaDrag.current;
+    aaDrag.current = null;
+    if (!d || !d.active) return;
+    const panel = aaPanel.current;
+    const velocity = d.dy / Math.max(1, performance.now() - d.t0);
+    if (d.dy > 80 || velocity > 0.5) {
+      if (panel) {
+        panel.style.transition = "transform 180ms cubic-bezier(0.22, 1, 0.36, 1)";
+        panel.style.transform = "translateY(100%)";
+      }
+      window.setTimeout(() => setAa(false), 170);
+    } else if (panel) {
+      panel.style.transition = "transform 220ms cubic-bezier(0.22, 1, 0.36, 1)";
+      panel.style.transform = "";
+    }
+  }, []);
 
   const key = articleId(target.lang, target.title);
 
@@ -92,13 +208,33 @@ function ReaderSheet({
     };
   }, []);
 
+  // Escape closes Aa panel first, then the Reader sheet.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") close();
+      if (e.key !== "Escape") return;
+      if (aa) {
+        setAa(false);
+        aaBtn.current?.focus();
+      } else {
+        close();
+      }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [close]);
+  }, [close, aa]);
+
+  // Clicking or tapping anywhere outside the Aa panel closes it immediately.
+  useEffect(() => {
+    if (!aa) return;
+    const onOutside = (e: PointerEvent) => {
+      const node = e.target as Node | null;
+      if (!node) return;
+      if (aaPanel.current?.contains(node) || aaBtn.current?.contains(node)) return;
+      setAa(false);
+    };
+    document.addEventListener("pointerdown", onOutside, true);
+    return () => document.removeEventListener("pointerdown", onOutside, true);
+  }, [aa]);
 
   const cached = attempt === 0 ? cache.get(key) : undefined;
 
@@ -234,9 +370,16 @@ function ReaderSheet({
     );
   };
 
+  const heroSrc =
+    view.hero && heroState?.src === view.hero.src
+      ? heroState.mode === "fallback"
+        ? view.hero.fallbackSrc
+        : undefined
+      : view.hero?.src;
+
   return (
     <>
-      <div className="reader-scrim" onClick={close} aria-hidden="true" />
+      <div ref={scrim} className="reader-scrim" onClick={close} aria-hidden="true" />
       <div
         ref={sheet}
         className="reader"
@@ -244,7 +387,14 @@ function ReaderSheet({
         aria-modal="true"
         aria-label={article.title}
         tabIndex={-1}
+        onTouchStart={onSheetTouchStart}
+        onTouchMove={onSheetTouchMove}
+        onTouchEnd={onSheetTouchEnd}
+        onTouchCancel={onSheetTouchEnd}
       >
+        <div className="reader-grab" aria-hidden="true">
+          <span />
+        </div>
         <div className="reader-bar" data-scrolled={scrolled}>
           {trailTitle ? (
             <button
@@ -281,6 +431,7 @@ function ReaderSheet({
             <Bookmark size={22} className={saved ? "fill-accent text-accent" : undefined} />
           </button>
           <button
+            ref={aaBtn}
             type="button"
             className="icon-btn reader-aa"
             aria-pressed={aa}
@@ -315,9 +466,24 @@ function ReaderSheet({
           )}
           <div ref={progress} className="reader-progress" aria-hidden="true" />
           {aa && (
-            <div className="reader-aa-panel" role="group" aria-label={t("reading.aa")}>
-              <ReadingSettings compact />
-            </div>
+            <>
+              <div className="reader-aa-scrim" onClick={() => setAa(false)} aria-hidden="true" />
+              <div
+                ref={aaPanel}
+                className="reader-aa-panel"
+                role="group"
+                aria-label={t("reading.aa")}
+                onTouchStart={onAaTouchStart}
+                onTouchMove={onAaTouchMove}
+                onTouchEnd={onAaTouchEnd}
+                onTouchCancel={onAaTouchEnd}
+              >
+                <div className="sheet-grab" aria-hidden="true">
+                  <span />
+                </div>
+                <ReadingSettings compact />
+              </div>
+            </>
           )}
         </div>
 
@@ -340,15 +506,23 @@ function ReaderSheet({
 
           {!view.error && (
             <article aria-busy={loadingBody}>
-              {view.hero ? (
+              {view.hero && heroSrc ? (
                 <div className="reader-hero">
                   <img
-                    src={view.hero.src}
+                    src={heroSrc}
                     alt=""
                     width={view.hero.width}
                     height={view.hero.height}
                     decoding="async"
                     crossOrigin="anonymous"
+                    onError={() => {
+                      const orig = view.hero!.src;
+                      if (heroSrc === orig && view.hero!.fallbackSrc && view.hero!.fallbackSrc !== orig) {
+                        setHeroState({ src: orig, mode: "fallback" });
+                      } else {
+                        setHeroState({ src: orig, mode: "hidden" });
+                      }
+                    }}
                   />
                 </div>
               ) : loadingBody && !view.article ? (

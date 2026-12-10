@@ -6,9 +6,6 @@
   Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()
   Strict-Transport-Security: max-age=63072000; includeSubDomains
 
-/
-  Link: </index/en.json>; rel=preload; as=fetch; crossorigin
-
 /sw.js
   Cache-Control: no-cache, no-store, must-revalidate
 

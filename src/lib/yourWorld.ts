@@ -80,7 +80,7 @@ export async function fetchWorld(refs: WorldRef[], signal?: AbortSignal): Promis
             exsentences: 3,
             exlimit: "max",
             piprop: "thumbnail",
-            pithumbsize: 200,
+            pithumbsize: 250,
             pilimit: "max",
           },
           signal

@@ -131,7 +131,8 @@ export function PlateFeed({
     if (activeIndex > 0) el.scrollTo({ top: activeIndex * el.clientHeight, behavior: "instant" });
   }, [entries.length, activeIndex]);
 
-  // Single persistent IntersectionObserver; observes newly mounted nodes without recreating.
+  // Single persistent IntersectionObserver + passive scroll sync fallback so
+  // fast flicks or virtualized placeholder->Plate swaps can NEVER stall activeIndex.
   const ioRef = useRef<IntersectionObserver | null>(null);
   const observed = useRef(new WeakSet<Element>());
   useEffect(() => {
@@ -154,12 +155,33 @@ export function PlateFeed({
       observed.current.add(n);
       io.observe(n);
     });
+
+    let raf = 0;
+    const syncFromScroll = () => {
+      if (raf) return;
+      raf = window.requestAnimationFrame(() => {
+        raf = 0;
+        const h = el.clientHeight;
+        if (h <= 0) return;
+        const i = Math.round(el.scrollTop / h);
+        const clamped = Math.max(0, Math.min(entriesLenRef.current - 1, i));
+        if (clamped !== activeIndexRef.current && entriesLenRef.current > 0) {
+          setActiveIndex(clamped);
+        }
+      });
+    };
+    el.addEventListener("scroll", syncFromScroll, { passive: true });
+
     return () => {
       io.disconnect();
       ioRef.current = null;
+      el.removeEventListener("scroll", syncFromScroll);
+      if (raf) window.cancelAnimationFrame(raf);
     };
   }, [setActiveIndex]);
 
+  // Re-observe whenever entries append OR activeIndex shifts (so newly materialized
+  // Plate nodes replacing placeholder <section>s are always observed).
   useEffect(() => {
     const el = scroller.current;
     const io = ioRef.current;
@@ -170,7 +192,7 @@ export function PlateFeed({
         io.observe(n);
       }
     });
-  }, [entries.length]);
+  }, [entries.length, activeIndex]);
 
   // Keep the runway long.
   useEffect(() => {

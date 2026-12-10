@@ -119,14 +119,19 @@ async function fetchWikiSummary(lang: string, title: string) {
       title?: string;
       description?: string;
       extract?: string;
-      thumbnail?: { source?: string };
+      thumbnail?: { source?: string; width?: number };
+      originalimage?: { source?: string; width?: number };
       namespace?: { id?: number };
     };
     if (data.namespace && data.namespace.id !== 0) return null;
-    const img =
-      data.thumbnail?.source && /^https:\/\/(?:upload|thumb)\.wikimedia\.org\//.test(data.thumbnail.source)
-        ? data.thumbnail.source.replace(/\/(\d+)px-/, "/1200px-")
-        : DEFAULT_IMG;
+    const isWikiHost = (u?: string) => !!u && /^https:\/\/(?:upload|thumb)\.wikimedia\.org\//.test(u);
+    let img = DEFAULT_IMG;
+    if (isWikiHost(data.originalimage?.source) && (data.originalimage?.width ?? 0) <= 1280) {
+      img = data.originalimage!.source!;
+    } else if (isWikiHost(data.thumbnail?.source)) {
+      const target = (data.originalimage?.width ?? 960) >= 960 ? 960 : 500;
+      img = data.thumbnail!.source!.replace(/\/(\d+)px-/, `/${target}px-`);
+    }
     const desc = (data.description || data.extract || "Read on Scroll — Wikipedia, one screen at a time.").slice(0, 200);
     return { title: data.title || title, description: desc, image: img };
   } catch {
@@ -388,13 +393,10 @@ async function handlePulse(req: Request, url: URL, env: Env, ctx: ExecutionConte
   return json({ error: "unknown op" }, 400);
 }
 
-function withHtmlHeaders(res: Response, pathname: string): Response {
+function withHtmlHeaders(res: Response): Response {
   const headers = new Headers(res.headers);
   for (const [k, v] of Object.entries(SECURITY_HEADERS)) {
     headers.set(k, v);
-  }
-  if (pathname === "/") {
-    headers.set("Link", "</index/en.json>; rel=preload; as=fetch; crossorigin");
   }
   return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
 }
@@ -420,6 +422,6 @@ export default {
     }
 
     const res = await env.ASSETS.fetch(req);
-    return withHtmlHeaders(res, url.pathname);
+    return withHtmlHeaders(res);
   },
 };

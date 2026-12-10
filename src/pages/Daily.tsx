@@ -48,7 +48,13 @@ function pickDeterministicDaily(feed: FeedResponse, lang: LangCode, today: strin
     const a = pageToArticle(p, lang);
     if (seen.has(a.id) || a.extract.length < (lang === "ja" ? 50 : 90)) return null;
     if (safe && isSensitiveArticle(a)) return null;
-    if (a.image) a.image = { ...a.image, src: resizeThumb(a.image.src, thumbW) };
+    if (a.image) {
+      const origW = p.originalimage?.width;
+      const resized = origW && origW <= thumbW && p.originalimage?.source
+        ? p.originalimage.source
+        : resizeThumb(a.image.src, thumbW, origW ? origW - 1 : undefined);
+      a.image = { ...a.image, src: resized, fallbackSrc: a.image.src };
+    }
     seen.add(a.id);
     return { ...a, source };
   };

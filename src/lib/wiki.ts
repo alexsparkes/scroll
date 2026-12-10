@@ -30,6 +30,8 @@ export function assertLang(code: string): LangCode {
 
 export interface WikiImage {
   src: string;
+  /** Un-resized Wikimedia-provided URL to fall back to if a resized bucket fails. */
+  fallbackSrc?: string;
   width: number;
   height: number;
 }
@@ -168,11 +170,23 @@ export function isArticleTitle(title: string) {
 
 export const isAllowedArticleTitle = isArticleTitle;
 
+/** Official Wikimedia thumbnail width buckets (arbitrary widths return HTTP 400). */
+const WIKI_THUMB_STEPS = [250, 330, 500, 960, 1280] as const;
+
+export function snapWikiWidth(width: number, maxWidth?: number): number {
+  const cap = maxWidth && maxWidth > 0 ? Math.min(width, maxWidth) : width;
+  let chosen: number = WIKI_THUMB_STEPS[0];
+  for (const step of WIKI_THUMB_STEPS) {
+    if (step <= cap) chosen = step;
+  }
+  return chosen;
+}
+
 /** Pick a Wikimedia-standard thumbnail bucket suited to this screen. */
 export function preferredThumbWidth(): number {
   if (typeof window === "undefined") return 960;
   const px = Math.max(window.innerWidth, window.innerHeight * 0.62) * Math.min(window.devicePixelRatio || 1, 2);
-  return px <= 680 ? 640 : px <= 1040 ? 960 : 1280;
+  return px <= 560 ? 500 : px <= 1040 ? 960 : 1280;
 }
 
 /** Strip bulky Wikipedia pronunciation/script parentheticals at the start of an extract for a cleaner hook. */
@@ -333,7 +347,7 @@ export async function fetchSearch(
       exsentences: 2,
       exlimit: "max",
       piprop: "thumbnail",
-      pithumbsize: 320,
+      pithumbsize: 330,
       pilimit: "max",
     },
     signal
@@ -378,6 +392,39 @@ export interface ArticleDetail {
   html: string;
 }
 
+/**
+ * Pick the sharpest valid Wikimedia image up to `targetWidth` without ever
+ * requesting a non-standard width or upscaling past `originalimage.width` (both return HTTP 400).
+ */
+function bestWikiImage(
+  thumb: (WikiImage & { source: string }) | undefined,
+  orig: (WikiImage & { source: string }) | undefined,
+  targetWidth: number
+): WikiImage | undefined {
+  if (orig && orig.width > 0 && orig.width <= targetWidth) {
+    return {
+      src: orig.source,
+      fallbackSrc: thumb?.source,
+      width: orig.width,
+      height: orig.height,
+    };
+  }
+  if (thumb) {
+    const maxW = orig?.width ? orig.width - 1 : undefined;
+    const resized = resizeThumb(thumb.source, targetWidth, maxW);
+    return {
+      src: resized,
+      fallbackSrc: resized !== thumb.source ? thumb.source : undefined,
+      width: thumb.width,
+      height: thumb.height,
+    };
+  }
+  if (orig) {
+    return { src: orig.source, width: orig.width, height: orig.height };
+  }
+  return undefined;
+}
+
 export async function fetchSummary(
   lang: LangCode,
   title: string,
@@ -391,13 +438,8 @@ export async function fetchSummary(
     signal
   );
   if (s.namespace && s.namespace.id !== 0) throw new WikiError("Not an article", 400);
-  const img = s.thumbnail;
-  // Cap hero image size: Wikimedia originalimage can be 5-30+ MB raw TIFF/JPEG.
-  const hero = img
-    ? { src: resizeThumb(img.source, 1200), width: img.width, height: img.height }
-    : s.originalimage
-      ? { src: s.originalimage.source, width: s.originalimage.width, height: s.originalimage.height }
-      : undefined;
+  const hero = bestWikiImage(s.thumbnail, s.originalimage, 1280);
+  const image = bestWikiImage(s.thumbnail, s.originalimage, preferredThumbWidth());
   return {
     article: {
       id: articleId(safeLang, s.title),
@@ -405,7 +447,7 @@ export async function fetchSummary(
       title: s.title,
       extract: s.extract ?? "",
       description: s.description,
-      image: img ? { src: resizeThumb(img.source, preferredThumbWidth()), width: img.width, height: img.height } : undefined,
+      image,
       minutes: 0,
     },
     hero,
@@ -434,9 +476,7 @@ export async function fetchRelated(
     const extract = (p.extract ?? "").trim();
     if (!isArticleTitle(cleanTitle) || extract.length < minChars) continue;
     if (INDEXY.test(cleanTitle) || DISAMBIGUATION.test(extract.slice(0, 200))) continue;
-    const rawImg = p.thumbnail
-      ? { src: resizeThumb(p.thumbnail.source, thumbW), width: p.thumbnail.width, height: p.thumbnail.height }
-      : undefined;
+    const rawImg = bestWikiImage(p.thumbnail, p.originalimage, thumbW);
     const article: Article = {
       id: articleId(safeLang, cleanTitle),
       lang: safeLang,
@@ -604,9 +644,17 @@ export function stripTags(html: string) {
     .replace(/&#8212;|&mdash;/g, "—");
 }
 
-/** Ask Wikimedia's thumbnailer for a specific width (scales both up and down). */
-export function resizeThumb(src: string, width: number) {
-  return src.replace(/\/(\d+)px-/, `/${Math.max(40, Math.round(width))}px-`);
+/**
+ * Ask Wikimedia's thumbnailer for a valid standard width bucket.
+ * Snaps to Wikimedia's official steps so we never trigger HTTP 400 responses,
+ * and respects `maxWidth` when known to avoid illegal upscaling.
+ */
+export function resizeThumb(src: string, width: number, maxWidth?: number) {
+  const match = src.match(/\/(\d+)px-/);
+  if (!match) return src;
+  if (maxWidth && maxWidth > 0 && maxWidth < WIKI_THUMB_STEPS[0]) return src;
+  const target = snapWikiWidth(width, maxWidth);
+  return src.replace(/\/(\d+)px-/, `/${target}px-`);
 }
 
 /** True only for HTTPS Wikimedia / Wikipedia URLs. */

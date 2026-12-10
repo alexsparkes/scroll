@@ -96,8 +96,15 @@ export const Plate = memo(function Plate({
   onListen,
 }: PlateProps) {
   const { t } = useTranslation();
-  const [imageFailed, setImageFailed] = useState(false);
-  const hasImage = !!article.image && !imageFailed;
+  const [imgState, setImgState] = useState<{ src: string; mode: "fallback" | "failed" } | null>(null);
+  const rawImg = article.image;
+  const imgSrc =
+    rawImg && imgState?.src === rawImg.src
+      ? imgState.mode === "fallback"
+        ? rawImg.fallbackSrc
+        : undefined
+      : rawImg?.src;
+  const hasImage = !!imgSrc;
   const hook = useMemo(() => cleanHook(article.extract), [article.extract]);
   const quote = !hasImage && hash(article.title) % 3 === 0 ? pullQuote(hook) : null;
 
@@ -147,14 +154,21 @@ export const Plate = memo(function Plate({
             {hasImage ? (
               <img
                 className="plate-img"
-                src={article.image!.src}
+                src={imgSrc}
                 alt=""
                 width={article.image!.width}
                 height={article.image!.height}
                 decoding="async"
                 crossOrigin="anonymous"
                 fetchPriority={active ? "high" : "auto"}
-                onError={() => setImageFailed(true)}
+                onError={() => {
+                  const orig = article.image!.src;
+                  if (imgSrc === orig && article.image!.fallbackSrc && article.image!.fallbackSrc !== orig) {
+                    setImgState({ src: orig, mode: "fallback" });
+                  } else {
+                    setImgState({ src: orig, mode: "failed" });
+                  }
+                }}
                 draggable={false}
               />
             ) : (

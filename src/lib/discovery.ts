@@ -209,7 +209,7 @@ export async function fetchTileImages(
       redirects: 1,
       prop: "pageimages",
       piprop: "thumbnail",
-      pithumbsize: 640,
+      pithumbsize: 500,
       pilimit: "max",
     },
     signal

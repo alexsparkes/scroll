@@ -43,7 +43,12 @@ export function loadFascinationIndex(lang: LangCode): Promise<Article[]> {
               title: x.t,
               description: x.d,
               extract: x.e,
-              image: { src: resizeThumb(x.i[0], thumbW), width: x.i[1], height: x.i[2] },
+              image: {
+                src: resizeThumb(x.i[0], thumbW, x.i[1]),
+                fallbackSrc: x.i[0],
+                width: x.i[1],
+                height: x.i[2],
+              },
               minutes: x.m || 0,
               topic,
               source: topic ? { kind: "topic", topic } : { kind: "random" },
