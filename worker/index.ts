@@ -394,7 +394,7 @@ function withHtmlHeaders(res: Response, pathname: string): Response {
     headers.set(k, v);
   }
   if (pathname === "/") {
-    headers.append("Link", "</index/en.json>; rel=preload; as=fetch; crossorigin");
+    headers.set("Link", "</index/en.json>; rel=preload; as=fetch; crossorigin");
   }
   return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
 }
