@@ -529,12 +529,25 @@ async function fetchFeedOn(lang: string, date: Date, signal?: AbortSignal) {
   return getJson<FeedResponse>(url, signal);
 }
 
-/** Today's featured content; tries yesterday when today's isn't published yet. */
+/** Today's featured content; prefers our 30-min edge cache in production, falls back directly to Wikimedia. */
 export async function fetchFeatured(
   lang: LangCode,
   signal?: AbortSignal
 ): Promise<{ feed: FeedResponse; lang: LangCode; usedFallback: boolean }> {
   const safeLang = assertLang(lang);
+  if (import.meta.env.PROD) {
+    try {
+      const res = await fetch(`/api/featured?lang=${safeLang}`, { signal });
+      if (res.ok) {
+        const data = (await res.json()) as { feed?: FeedResponse; lang?: LangCode; usedFallback?: boolean };
+        if (data.feed && data.lang && isLang(data.lang)) {
+          return { feed: data.feed, lang: data.lang, usedFallback: !!data.usedFallback };
+        }
+      }
+    } catch (e) {
+      if ((e as Error).name === "AbortError") throw e;
+    }
+  }
   const attempt = async (l: LangCode) => {
     const today = new Date();
     let feed: FeedResponse | null = null;

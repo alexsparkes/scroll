@@ -14,11 +14,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
+      - uses: oven-sh/setup-bun@v2
       - name: Build curated Fascination Index across all 7 editions
-        run: node scripts/build-fascination-index.mjs en es fr de pt it ja
+        run: bun scripts/build-fascination-index.mjs en es fr de pt it ja
       - name: Commit updated index if changed
         run: |
           if [[ -n $(git status --porcelain public/index/) ]]; then

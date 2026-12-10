@@ -12,11 +12,11 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "node scripts/generate-sitemap.js && tsc -b && vite build",
+    "build": "bun scripts/generate-sitemap.js && tsc -b && vite build",
     "lint": "eslint .",
     "preview": "vite preview",
-    "sitemap": "node scripts/generate-sitemap.js",
-    "index": "node scripts/build-fascination-index.mjs",
+    "sitemap": "bun scripts/generate-sitemap.js",
+    "index": "bun scripts/build-fascination-index.mjs",
     "deploy": "bun run build && wrangler deploy"
   },
   "dependencies": {

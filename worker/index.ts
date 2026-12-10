@@ -1,5 +1,12 @@
 /**
- * Scroll Cloudflare Worker (Static Assets + Security Headers + Dynamic OG + D1 Crowd Pulse).
+ * Scroll Cloudflare Worker:
+ * - Static SPA pages with security headers & 103 Early Hints preload
+ * - Edge-cached Dynamic OG cards for social crawlers (24h Cache API)
+ * - Edge-cached Wikimedia Featured Feed proxy `/api/featured` (30m Cache API)
+ * - D1-backed Anonymous Crowd Pulse `/api/pulse` (5m edge cache on reads)
+ *
+ * Static assets (`/assets/*`, `/index/*`, fonts, icons, `/sw.js`) bypass this
+ * Worker completely via `wrangler.jsonc` `run_worker_first` + `public/_headers`.
  */
 
 interface D1Result<T = Record<string, unknown>> {
@@ -19,6 +26,14 @@ interface D1Database {
 
 interface Fetcher {
   fetch(request: Request | string): Promise<Response>;
+}
+
+interface ExecutionContext {
+  waitUntil(promise: Promise<unknown>): void;
+}
+
+interface CfCacheStorage {
+  default: Cache;
 }
 
 export interface Env {
@@ -43,6 +58,7 @@ const WEIGHTS: Record<string, number> = {
 
 const SITE_URL = "https://scroll.alexspark.es";
 const DEFAULT_IMG = `${SITE_URL}/scroll-og.png`;
+const UA = "ScrollEdge/1.0 (https://scroll.alexspark.es; MIT)";
 
 const SECURITY_HEADERS: Record<string, string> = {
   "Content-Security-Policy":
@@ -53,6 +69,11 @@ const SECURITY_HEADERS: Record<string, string> = {
   "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
   "Strict-Transport-Security": "max-age=63072000; includeSubDomains",
 };
+
+function edgeCache(): Cache | null {
+  const cs = (globalThis as unknown as { caches?: CfCacheStorage }).caches;
+  return cs?.default ?? null;
+}
 
 function esc(s: string): string {
   return s
@@ -91,7 +112,7 @@ async function fetchWikiSummary(lang: string, title: string) {
   try {
     const slug = encodeURIComponent(title.replace(/ /g, "_"));
     const res = await fetch(`https://${lang}.wikipedia.org/api/rest_v1/page/summary/${slug}?redirect=true`, {
-      headers: { Accept: "application/json", "User-Agent": "ScrollOG/1.0 (https://scroll.alexspark.es)" },
+      headers: { Accept: "application/json", "User-Agent": UA },
     });
     if (!res.ok) return null;
     const data = (await res.json()) as {
@@ -113,7 +134,14 @@ async function fetchWikiSummary(lang: string, title: string) {
   }
 }
 
-async function handleOg(url: URL): Promise<Response> {
+async function handleOg(url: URL, ctx: ExecutionContext): Promise<Response> {
+  const cache = edgeCache();
+  const cacheKey = new Request(`https://og.scroll.internal${url.pathname}${url.search}`, { method: "GET" });
+  if (cache) {
+    const hit = await cache.match(cacheKey);
+    if (hit) return hit;
+  }
+
   const path = url.pathname || "/";
   let title = "Scroll — Wikipedia, one screen at a time";
   let description = "Swipe through the world’s knowledge, save what catches your eye, read without leaving.";
@@ -181,7 +209,7 @@ async function handleOg(url: URL): Promise<Response> {
 </body>
 </html>`;
 
-  return new Response(html, {
+  const response = new Response(html, {
     status: 200,
     headers: {
       "Content-Type": "text/html; charset=utf-8",
@@ -189,9 +217,69 @@ async function handleOg(url: URL): Promise<Response> {
       ...SECURITY_HEADERS,
     },
   });
+  if (cache) ctx.waitUntil(cache.put(cacheKey, response.clone()));
+  return response;
 }
 
-async function handlePulse(req: Request, url: URL, env: Env): Promise<Response> {
+const pad = (n: number) => String(n).padStart(2, "0");
+
+async function fetchWikiFeatured(lang: string, date: Date): Promise<Record<string, unknown> | null> {
+  const y = date.getUTCFullYear();
+  const url = `https://${lang}.wikipedia.org/api/rest_v1/feed/featured/${y}/${pad(date.getUTCMonth() + 1)}/${pad(date.getUTCDate())}`;
+  const res = await fetch(url, { headers: { Accept: "application/json", "User-Agent": UA } });
+  if (!res.ok) return null;
+  return (await res.json()) as Record<string, unknown>;
+}
+
+/**
+ * Edge-cached Wikimedia Featured Feed proxy (30-min TTL).
+ * 100,000 users share 1 Wikimedia fetch every 30 mins per language instead of
+ * hammering Wikimedia from every mobile IP.
+ */
+async function handleFeatured(url: URL, ctx: ExecutionContext): Promise<Response> {
+  const lang = url.searchParams.get("lang") ?? "en";
+  if (!LANGS.has(lang)) return json({ error: "bad lang" }, 400);
+
+  const cache = edgeCache();
+  const today = new Date();
+  const dayStamp = `${today.getUTCFullYear()}-${pad(today.getUTCMonth() + 1)}-${pad(today.getUTCDate())}`;
+  const cacheKey = new Request(`https://featured.scroll.internal/${lang}/${dayStamp}`, { method: "GET" });
+  if (cache) {
+    const hit = await cache.match(cacheKey);
+    if (hit) return hit;
+  }
+
+  const attempt = async (l: string) => {
+    let feed = await fetchWikiFeatured(l, today).catch(() => null);
+    const hasData = (f: Record<string, unknown> | null) =>
+      !!f && (!!f.tfa || ((f.mostread as { articles?: unknown[] } | undefined)?.articles?.length ?? 0) > 0);
+    if (!hasData(feed)) {
+      const yesterday = new Date(today.getTime() - 864e5);
+      feed = await fetchWikiFeatured(l, yesterday).catch(() => null);
+    }
+    return hasData(feed) ? feed : null;
+  };
+
+  let feed = await attempt(lang);
+  let resolvedLang = lang;
+  let usedFallback = false;
+  if (!feed && lang !== "en") {
+    feed = await attempt("en");
+    resolvedLang = "en";
+    usedFallback = true;
+  }
+  if (!feed) return json({ error: "unavailable" }, 502);
+
+  const response = json(
+    { feed, lang: resolvedLang, usedFallback },
+    200,
+    "public, max-age=600, s-maxage=1800, stale-while-revalidate=3600"
+  );
+  if (cache) ctx.waitUntil(cache.put(cacheKey, response.clone()));
+  return response;
+}
+
+async function handlePulse(req: Request, url: URL, env: Env, ctx: ExecutionContext): Promise<Response> {
   const db = env.PULSE_DB;
   if (!db) return json({ configured: false }, 200);
 
@@ -200,6 +288,14 @@ async function handlePulse(req: Request, url: URL, env: Env): Promise<Response> 
     const lang = url.searchParams.get("lang") ?? "en";
     if (op !== "top" || !LANGS.has(lang)) return json({ error: "bad request" }, 400);
     const limit = Math.min(20, Math.max(1, Number(url.searchParams.get("limit")) || 6));
+
+    const cache = edgeCache();
+    const cacheKey = new Request(`https://pulse.scroll.internal/top/${lang}/${limit}`, { method: "GET" });
+    if (cache) {
+      const hit = await cache.match(cacheKey);
+      if (hit) return hit;
+    }
+
     const cutoff = Date.now() - 1000 * 60 * 60 * 24 * 14;
     try {
       const { results } = await db
@@ -208,11 +304,13 @@ async function handlePulse(req: Request, url: URL, env: Env): Promise<Response> 
         )
         .bind(lang, cutoff, limit)
         .all<{ title: string }>();
-      return json(
+      const response = json(
         { configured: true, titles: results.map((r) => r.title) },
         200,
         "public, max-age=300, s-maxage=300"
       );
+      if (cache) ctx.waitUntil(cache.put(cacheKey, response.clone()));
+      return response;
     } catch {
       return json({ configured: true, titles: [] }, 200);
     }
@@ -290,49 +388,38 @@ async function handlePulse(req: Request, url: URL, env: Env): Promise<Response> 
   return json({ error: "unknown op" }, 400);
 }
 
-function withHeaders(res: Response, pathname: string): Response {
+function withHtmlHeaders(res: Response, pathname: string): Response {
   const headers = new Headers(res.headers);
   for (const [k, v] of Object.entries(SECURITY_HEADERS)) {
     headers.set(k, v);
   }
-  if (pathname === "/sw.js") {
-    headers.set("Cache-Control", "no-cache, no-store, must-revalidate");
-  } else if (pathname.startsWith("/assets/")) {
-    headers.set("Cache-Control", "public, max-age=31536000, immutable");
-  } else if (pathname.startsWith("/index/") && pathname.endsWith(".json")) {
-    headers.set("Cache-Control", "public, max-age=86400, stale-while-revalidate=604800");
+  if (pathname === "/") {
+    headers.append("Link", "</index/en.json>; rel=preload; as=fetch; crossorigin");
   }
   return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
 }
 
 export default {
-  async fetch(req: Request, env: Env): Promise<Response> {
+  async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(req.url);
 
     if (url.pathname === "/api/pulse") {
-      return handlePulse(req, url, env);
+      return handlePulse(req, url, env, ctx);
+    }
+    if (url.pathname === "/api/featured") {
+      return handleFeatured(url, ctx);
     }
     if (url.pathname === "/api/og") {
-      return handleOg(url);
+      return handleOg(url, ctx);
     }
 
-    // Serve rich dynamic OG cards to social link crawlers on page routes.
+    // Serve edge-cached dynamic OG cards to social link crawlers on page routes.
     const ua = req.headers.get("user-agent") ?? "";
-    const isAsset =
-      url.pathname.startsWith("/assets/") ||
-      url.pathname.startsWith("/index/") ||
-      /\.(?:js|css|png|svg|ico|webp|jpg|jpeg|woff2?|json|xml|webmanifest)$/i.test(url.pathname);
-    if (req.method === "GET" && !isAsset && CRAWLER_UA.test(ua)) {
-      return handleOg(url);
-    }
-
-    // Never return SPA HTML for missing hashed assets or index files.
-    if (url.pathname.startsWith("/assets/") || url.pathname.startsWith("/index/")) {
-      const assetRes = await env.ASSETS.fetch(req);
-      return withHeaders(assetRes, url.pathname);
+    if (req.method === "GET" && CRAWLER_UA.test(ua)) {
+      return handleOg(url, ctx);
     }
 
     const res = await env.ASSETS.fetch(req);
-    return withHeaders(res, url.pathname);
+    return withHtmlHeaders(res, url.pathname);
   },
 };
