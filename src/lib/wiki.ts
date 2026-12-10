@@ -454,7 +454,11 @@ export async function fetchSummary(
   };
 }
 
-/** Semantically related articles from Wikimedia's REST API (1 fast call, ranked by relevance). */
+/**
+ * Semantically related articles: uses our edge-cached `/api/related` proxy in production
+ * (avoiding Wikimedia's missing CORS header on `/api/rest_v1/page/related/`), falling back
+ * to the CORS-enabled Action API `morelike:` search in dev or if unavailable.
+ */
 export async function fetchRelated(
   lang: LangCode,
   title: string,
@@ -462,30 +466,69 @@ export async function fetchRelated(
 ): Promise<Article[]> {
   const safeLang = assertLang(lang);
   if (!isAllowedArticleTitle(title)) return [];
-  const slug = encodeURIComponent(title.replace(/ /g, "_"));
-  const data = await getJson<{ pages?: RawSummary[] }>(
-    `https://${safeLang}.wikipedia.org/api/rest_v1/page/related/${slug}`,
+  const safe = getSettings().safeFeed;
+  const minChars = safeLang === "ja" ? 50 : 90;
+  const selfId = articleId(safeLang, title);
+
+  if (import.meta.env.PROD) {
+    try {
+      const res = await fetch(
+        `/api/related?lang=${safeLang}&title=${encodeURIComponent(title)}`,
+        { signal, headers: { Accept: "application/json" } }
+      );
+      if (res.ok && res.headers.get("content-type")?.includes("application/json")) {
+        const data = (await res.json()) as { pages?: RawSummary[] };
+        if (Array.isArray(data.pages)) {
+          const thumbW = preferredThumbWidth();
+          const out: Article[] = [];
+          for (const p of data.pages) {
+            const cleanTitle = p.title.replace(/_/g, " ");
+            const extract = (p.extract ?? "").trim();
+            if (!isArticleTitle(cleanTitle) || extract.length < minChars) continue;
+            if (INDEXY.test(cleanTitle) || DISAMBIGUATION.test(extract.slice(0, 200))) continue;
+            const rawImg = bestWikiImage(p.thumbnail, p.originalimage, thumbW);
+            const article: Article = {
+              id: articleId(safeLang, cleanTitle),
+              lang: safeLang,
+              title: p.displaytitle ? stripTags(p.displaytitle) : cleanTitle,
+              extract,
+              description: p.description,
+              image: rawImg && !POOR_PLATE_IMG.test(rawImg.src) ? rawImg : undefined,
+              minutes: 0,
+            };
+            if (article.id === selfId) continue;
+            if (safe && isSensitiveArticle(article)) continue;
+            out.push(article);
+          }
+          if (out.length > 0) return out;
+        }
+      }
+    } catch (e) {
+      if ((e as Error).name === "AbortError") throw e;
+    }
+  }
+
+  const data = await action<{ query?: { pages?: RawPage[] } }>(
+    safeLang,
+    {
+      generator: "search",
+      gsrsearch: `morelike:${title}`,
+      gsrnamespace: 0,
+      gsrlimit: 12,
+      ...feedProps(),
+    },
     signal
   );
-  const safe = getSettings().safeFeed;
-  const thumbW = preferredThumbWidth();
-  const minChars = safeLang === "ja" ? 50 : 90;
   const out: Article[] = [];
-  for (const p of data.pages ?? []) {
-    const cleanTitle = p.title.replace(/_/g, " ");
-    const extract = (p.extract ?? "").trim();
-    if (!isArticleTitle(cleanTitle) || extract.length < minChars) continue;
-    if (INDEXY.test(cleanTitle) || DISAMBIGUATION.test(extract.slice(0, 200))) continue;
-    const rawImg = bestWikiImage(p.thumbnail, p.originalimage, thumbW);
-    const article: Article = {
-      id: articleId(safeLang, cleanTitle),
-      lang: safeLang,
-      title: p.displaytitle ? stripTags(p.displaytitle) : cleanTitle,
-      extract,
-      description: p.description,
-      image: rawImg && !POOR_PLATE_IMG.test(rawImg.src) ? rawImg : undefined,
-      minutes: 0,
-    };
+  for (const p of (data.query?.pages ?? []).slice().sort(byIndex)) {
+    const article = toArticle(p, safeLang);
+    if (!article) continue;
+    if (article.id === selfId) continue;
+    if (!isArticleTitle(article.title) || article.extract.length < minChars) continue;
+    if (INDEXY.test(article.title) || DISAMBIGUATION.test(article.extract.slice(0, 200))) continue;
+    if (article.image && POOR_PLATE_IMG.test(article.image.src)) {
+      article.image = undefined;
+    }
     if (safe && isSensitiveArticle(article)) continue;
     out.push(article);
   }

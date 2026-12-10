@@ -68,6 +68,8 @@ export interface SignalRef {
   lang: string;
   title: string;
   topic?: string;
+  thumb?: string;
+  desc?: string;
 }
 
 interface ProfileContextValue {
@@ -144,10 +146,18 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
             weights[id] = clampWeight(Math.min(MAX_WEIGHT, weights[id] + share));
           }
         }
+        const existing = ref
+          ? p.interests.find((i) => i.lang === ref.lang && i.title === ref.title)
+          : undefined;
         const interests =
           ref && (kind === "save" || kind === "read")
             ? [
-                { lang: ref.lang, title: ref.title },
+                {
+                  lang: ref.lang,
+                  title: ref.title,
+                  thumb: ref.thumb ?? existing?.thumb,
+                  desc: ref.desc ?? existing?.desc,
+                },
                 ...p.interests.filter((i) => !(i.lang === ref.lang && i.title === ref.title)),
               ].slice(0, 12)
             : p.interests;

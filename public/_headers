@@ -1,5 +1,5 @@
 /*
-  Content-Security-Policy: default-src 'self'; script-src 'self' https://cloud.umami.is; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.wikimedia.org https://*.wikipedia.org https://tile.openstreetmap.org; connect-src 'self' https://en.wikipedia.org https://es.wikipedia.org https://fr.wikipedia.org https://de.wikipedia.org https://pt.wikipedia.org https://it.wikipedia.org https://ja.wikipedia.org https://*.wikimedia.org https://cloud.umami.is https://api-gateway.umami.dev; font-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.wikimedia.org https://*.wikipedia.org https://tile.openstreetmap.org; connect-src 'self' https://en.wikipedia.org https://es.wikipedia.org https://fr.wikipedia.org https://de.wikipedia.org https://pt.wikipedia.org https://it.wikipedia.org https://ja.wikipedia.org https://*.wikimedia.org; font-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests
   X-Frame-Options: DENY
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer

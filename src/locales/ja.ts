@@ -2,7 +2,7 @@ import type { Resources } from "./en";
 
 const ja: Resources = {
   app: { tagline: "ウィキペディアを、ひと画面ずつ。" },
-  nav: { label: "メイン", home: "フィード", discover: "発見", search: "検索", saved: "保存済み", more: "その他" },
+  nav: { label: "メイン", home: "フィード", discover: "発見", search: "検索", saved: "保存済み", more: "設定" },
   feed: {
     why: {
       day: "{{year}}年の今日",
@@ -99,7 +99,8 @@ const ja: Resources = {
     interests: "あなたの興味",
     interestsHint: "クイズのやり直し、ミックスの調整、アルゴリズムのオフができます。",
     editInterests: "興味を編集",
-    title: "その他",
+    title: "設定",
+    navLabel: "設定セクション",
     language: "言語",
     languageHint: "フィードの取得元となるウィキペディアの言語版も決まります。",
     appearance: "外観",

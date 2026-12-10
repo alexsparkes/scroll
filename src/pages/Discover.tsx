@@ -1,6 +1,7 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
+import { Link } from "react-router";
 import { useTranslation } from "react-i18next";
-import { ArrowUpRight, WifiOff } from "lucide-react";
+import { ArrowUpRight, Globe2, Shuffle, WifiOff } from "lucide-react";
 import { useFeatured } from "../lib/useFeatured";
 import { useLang } from "../lib/useLang";
 import {
@@ -10,16 +11,44 @@ import {
   stripTags,
   type Article,
   type FeedPage,
+  type FeedResponse,
   type LangCode,
 } from "../lib/wiki";
 import { useReader } from "../state/reader";
 import { Thumb } from "../components/Thumb";
-import { DailyCard, Explore, GoalCard, YourPages } from "../components/DiscoverExtras";
+import { DailyCard, GoalDrawer, GoalPill, TopicStrip, YourPages } from "../components/DiscoverExtras";
+
+function collectDailyPreviews(feed: FeedResponse | null): string[] {
+  if (!feed) return [];
+  const seen = new Set<string>();
+  const add = (src?: string) => {
+    if (src && !seen.has(src)) seen.add(src);
+  };
+
+  add(feed.tfa?.thumbnail?.source);
+
+  for (const page of feed.mostread?.articles ?? []) {
+    if (seen.size >= 3) break;
+    if (!isArticleTitle(page.title)) continue;
+    add(page.thumbnail?.source);
+  }
+
+  for (const ev of feed.onthisday ?? []) {
+    if (seen.size >= 3) break;
+    for (const page of ev.pages ?? []) {
+      if (seen.size >= 3) break;
+      add(page.thumbnail?.source);
+    }
+  }
+
+  return Array.from(seen).slice(0, 3);
+}
 
 export default function Discover() {
   const { t } = useTranslation();
   const lang = useLang();
   const { state, retry } = useFeatured();
+  const [goalOpen, setGoalOpen] = useState(false);
 
   const today = useMemo(
     () =>
@@ -27,32 +56,60 @@ export default function Discover() {
     [lang]
   );
 
+  const feed = state.status === "ready" ? state.data.feed : null;
+  const dailyPreviews = useMemo(() => collectDailyPreviews(feed), [feed]);
+
   return (
     <div className="page">
-      <header className="mb-10 lg:mb-14">
-        <h1 className="page-title">{t("discover.title")}</h1>
-        <p className="mt-3 text-lg text-muted first-letter:uppercase">{today}</p>
+      <header className="mb-10 flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="page-title">{t("discover.title")}</h1>
+          <p className="mt-2 text-base text-muted first-letter:uppercase">{today}</p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <Link to="/surprise" className="btn !min-h-10 !gap-2 !px-3.5 text-sm">
+            <Shuffle size={16} aria-hidden="true" />
+            <span>{t("surprise.title")}</span>
+          </Link>
+          <Link to="/world" className="btn !min-h-10 !gap-2 !px-3.5 text-sm">
+            <Globe2 size={16} aria-hidden="true" />
+            <span>{t("world.title")}</span>
+          </Link>
+          <GoalPill
+            open={goalOpen}
+            onToggle={() => setGoalOpen((v) => !v)}
+            controlsId="discover-goal-drawer"
+          />
+        </div>
       </header>
 
-      <div className="mb-14 grid grid-cols-[minmax(0,1fr)] gap-12">
-        <DailyCard />
-        <Explore />
-        <GoalCard />
-        <YourPages />
+      {goalOpen && (
+        <div className="mb-8">
+          <GoalDrawer id="discover-goal-drawer" onClose={() => setGoalOpen(false)} />
+        </div>
+      )}
+
+      <div className="mb-10">
+        <DailyCard previews={dailyPreviews} />
       </div>
 
       {state.status === "loading" && <DiscoverSkeleton label={t("a11y.loading")} />}
 
       {state.status === "error" && (
-        <div className="grid max-w-md gap-4 py-10">
-          <WifiOff size={32} className="text-muted" />
-          <h2 className="section-title">{t("discover.errorTitle")}</h2>
-          <p className="text-muted">{t("discover.errorBody")}</p>
-          <div>
-            <button type="button" className="btn btn-primary" onClick={retry}>
-              {t("discover.retry")}
-            </button>
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-14">
+          <div className="grid max-w-md gap-4 py-6">
+            <WifiOff size={32} className="text-muted" />
+            <h2 className="section-title">{t("discover.errorTitle")}</h2>
+            <p className="text-muted">{t("discover.errorBody")}</p>
+            <div>
+              <button type="button" className="btn btn-primary" onClick={retry}>
+                {t("discover.retry")}
+              </button>
+            </div>
           </div>
+          <TopicStrip />
+          <YourPages />
         </div>
       )}
 
@@ -66,7 +123,7 @@ function DiscoverBody({
   lang,
   usedFallback,
 }: {
-  feed: import("../lib/wiki").FeedResponse;
+  feed: FeedResponse;
   lang: LangCode;
   usedFallback: boolean;
 }) {
@@ -96,10 +153,10 @@ function DiscoverBody({
         </p>
       )}
 
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-14 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:gap-16">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-8 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:gap-12">
         {featured && (
           <section aria-labelledby="featured-h">
-            <h2 id="featured-h" className="mb-5 text-sm font-bold tracking-wide text-accent-ink">
+            <h2 id="featured-h" className="mb-4 text-xs font-bold uppercase tracking-[0.09em] text-accent-ink">
               {t("discover.featured")}
             </h2>
             <button
@@ -108,7 +165,7 @@ function DiscoverBody({
               onClick={() => open({ lang: featured.lang, title: featured.title })}
             >
               {featured.image && (
-                <span className="mb-6 block overflow-hidden rounded-[22px] bg-raised">
+                <span className="mb-5 block overflow-hidden rounded-[22px] bg-raised">
                   <img
                     src={resizeThumb(featured.image.src, 960)}
                     alt=""
@@ -123,18 +180,18 @@ function DiscoverBody({
                   />
                 </span>
               )}
-              <span className="block font-display text-[2.75rem] leading-[1.02] tracking-tight text-balance lg:text-[3.5rem]">
+              <span className="block font-display text-[2.5rem] leading-[1.02] tracking-tight text-balance lg:text-[3.25rem]">
                 {featured.title}
               </span>
               {featured.description && (
-                <span className="mt-2 block text-lg text-muted">{featured.description}</span>
+                <span className="mt-2 block text-base text-muted lg:text-lg">{featured.description}</span>
               )}
               {featured.extract && (
-                <span className="mt-4 line-clamp-5 block max-w-[62ch] font-text text-[1.1875rem] leading-relaxed text-ink-2">
+                <span className="mt-3.5 line-clamp-4 block max-w-[62ch] font-text text-[1.125rem] leading-relaxed text-ink-2">
                   {featured.extract}
                 </span>
               )}
-              <span className="btn btn-primary mt-6">
+              <span className="btn btn-primary mt-5">
                 {t("discover.readArticle")}
                 <ArrowUpRight size={18} />
               </span>
@@ -147,7 +204,7 @@ function DiscoverBody({
             <h2 id="mostread-h" className="section-title">
               {t("discover.mostRead")}
             </h2>
-            <p className="mt-1 mb-4 text-muted">{t("discover.mostReadHint")}</p>
+            <p className="mt-1 mb-3 text-sm text-muted">{t("discover.mostReadHint")}</p>
             <ol className="m-0 list-none p-0">
               {mostRead.map((p, i) => {
                 const a = pageToArticle(p, lang);
@@ -155,15 +212,15 @@ function DiscoverBody({
                   <li key={p.title} className="border-b border-line">
                     <button
                       type="button"
-                      className="row-open w-full items-center !py-4"
+                      className="row-open w-full items-center !gap-3.5 !py-3"
                       onClick={() => openPage(p)}
                     >
-                      <span className="w-9 flex-none text-center font-display text-[2rem] leading-none text-muted tnum">
+                      <span className="w-8 flex-none text-center font-display text-[1.75rem] leading-none text-muted tnum">
                         {i + 1}
                       </span>
-                      <Thumb article={a} size={52} />
+                      <Thumb article={a} size={48} />
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate font-display text-[1.375rem] leading-tight">{a.title}</span>
+                        <span className="block truncate font-display text-[1.3125rem] leading-tight">{a.title}</span>
                         <span className="block truncate text-sm text-muted">
                           {a.description ?? ""}
                           {p.views ? (a.description ? " · " : "") + t("discover.views", { value: nf.format(p.views) }) : ""}
@@ -177,6 +234,10 @@ function DiscoverBody({
           </section>
         )}
       </div>
+
+      <TopicStrip />
+
+      <YourPages />
 
       {events.length > 0 && (
         <section aria-labelledby="otd-h">
@@ -235,15 +296,15 @@ function DiscoverBody({
 
 function DiscoverSkeleton({ label }: { label: string }) {
   return (
-    <div role="status" aria-label={label} className="grid grid-cols-[minmax(0,1fr)] gap-14 lg:grid-cols-[7fr_5fr] lg:gap-16">
+    <div role="status" aria-label={label} className="grid grid-cols-[minmax(0,1fr)] gap-8 lg:grid-cols-[7fr_5fr] lg:gap-12">
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
         <div className="skeleton aspect-[4/3] w-full !rounded-[22px]" />
         <div className="skeleton h-12 w-3/4" />
         <div className="skeleton h-4 w-full" />
         <div className="skeleton h-4 w-5/6" />
       </div>
-      <div className="grid content-start gap-5">
-        {Array.from({ length: 6 }, (_, i) => (
+      <div className="grid content-start gap-4">
+        {Array.from({ length: 7 }, (_, i) => (
           <div key={i} className="skeleton h-14 w-full" />
         ))}
       </div>

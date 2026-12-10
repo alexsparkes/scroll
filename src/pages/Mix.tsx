@@ -63,7 +63,7 @@ export default function Mix() {
   };
 
   return (
-    <div className="page page-narrow">
+    <div className="page">
       <Link to="/more" className="btn mb-8">
         <ArrowLeft size={16} aria-hidden="true" /> {t("nav.more")}
       </Link>

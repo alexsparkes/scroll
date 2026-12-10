@@ -13,6 +13,7 @@ import { Plate } from "./Plate";
 import { QuizPlate } from "./QuizPlate";
 import { PageHero } from "./PageHero";
 import { PicturePlate } from "./PicturePlate";
+import { FeedCompanion } from "./FeedCompanion";
 import { prefetchLead } from "../lib/readerCache";
 import { shareCard, warmCard } from "../lib/shareImage";
 import { storage } from "../lib/storage";
@@ -267,7 +268,7 @@ export function PlateFeed({
     (a: Article) => {
       const nowSaved = toggleSave(a);
       if (nowSaved) {
-        signal({ lang: a.lang, title: a.title, topic: a.topic }, "save");
+        signal({ lang: a.lang, title: a.title, topic: a.topic, thumb: a.image?.src, desc: a.description }, "save");
         record("s");
       }
       toast.show(nowSaved ? t("saved.savedToast") : t("saved.unsavedToast"));
@@ -279,7 +280,7 @@ export function PlateFeed({
 
   const read = useCallback(
     (a: Article) => {
-      signal({ lang: a.lang, title: a.title, topic: a.topic }, "read");
+      signal({ lang: a.lang, title: a.title, topic: a.topic, thumb: a.image?.src, desc: a.description }, "read");
       recordRead();
       open({ lang: a.lang, title: a.title });
     },
@@ -450,6 +451,7 @@ export function PlateFeed({
   }
 
   return (
+    <>
     <div ref={scroller} className="feed" role="region" aria-roledescription="carousel" aria-label={label} tabIndex={-1}>
       {entries.map((entry, i) => {
         const near = Math.abs(i - activeIndex) <= WINDOW;
@@ -563,6 +565,8 @@ export function PlateFeed({
         </div>
       )}
     </div>
+    {!readerOpen && <FeedCompanion entries={entries} activeIndex={activeIndex} onJump={scrollToIndex} />}
+    </>
   );
 }
 

@@ -6,7 +6,7 @@ const en = {
     discover: "Discover",
     search: "Search",
     saved: "Saved",
-    more: "More",
+    more: "Options",
   },
   feed: {
     why: {
@@ -104,7 +104,8 @@ const en = {
     interests: "Your interests",
     interestsHint: "Retake the quiz, tune your mix, or switch the algorithm off.",
     editInterests: "Edit interests",
-    title: "More",
+    title: "Options",
+    navLabel: "Options sections",
     language: "Language",
     languageHint: "Also decides which Wikipedia the feed comes from.",
     appearance: "Appearance",

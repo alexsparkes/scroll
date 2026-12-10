@@ -2,7 +2,7 @@ import type { Resources } from "./en";
 
 const fr: Resources = {
   app: { tagline: "Wikipédia, un écran à la fois." },
-  nav: { label: "Principal", home: "Flux", discover: "Découvrir", search: "Recherche", saved: "Enregistrés", more: "Plus" },
+  nav: { label: "Principal", home: "Flux", discover: "Découvrir", search: "Recherche", saved: "Enregistrés", more: "Options" },
   feed: {
     why: {
       day: "Ce jour-là en {{year}}",
@@ -99,7 +99,8 @@ const fr: Resources = {
     interests: "Vos centres d’intérêt",
     interestsHint: "Refaites le quiz, réglez votre mélange ou désactivez l’algorithme.",
     editInterests: "Modifier",
-    title: "Plus",
+    title: "Options",
+    navLabel: "Sections des options",
     language: "Langue",
     languageHint: "Détermine aussi l’édition de Wikipédia utilisée pour le flux.",
     appearance: "Apparence",

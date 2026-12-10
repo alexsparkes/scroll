@@ -95,7 +95,7 @@ export default function Search() {
       : [];
 
   return (
-    <div className="page page-narrow !pt-0">
+    <div className="page !pt-0">
       <div className="sticky top-0 z-10 -mx-5 bg-bg px-5 pt-[calc(env(safe-area-inset-top)+28px)] pb-4 lg:-mx-12 lg:px-12 lg:pt-16">
         <h1 className="page-title mb-6">{t("search.title")}</h1>
         <form
@@ -148,8 +148,8 @@ export default function Search() {
 
       <div aria-live="polite" aria-busy={stale} className={`pt-2 transition-opacity duration-200 ${stale ? "opacity-50" : ""}`}>
         {results.status === "loading" && (
-          <div role="status" aria-label={t("search.searching")} className="grid gap-5 pt-4">
-            {Array.from({ length: 5 }, (_, i) => (
+          <div role="status" aria-label={t("search.searching")} className="grid grid-cols-[minmax(0,1fr)] gap-5 pt-4 lg:grid-cols-2 lg:gap-x-14">
+            {Array.from({ length: 6 }, (_, i) => (
               <div key={i} className="flex gap-4">
                 <div className="skeleton h-[84px] w-[84px] flex-none !rounded-xl" />
                 <div className="grid flex-1 content-center gap-2.5">
@@ -175,7 +175,7 @@ export default function Search() {
             <p className="pt-2 pb-1 text-sm font-semibold text-muted">
               {t("search.results", { count: results.items.length })}
             </p>
-            <ul className="m-0 list-none p-0" onClickCapture={() => remember(results.query)}>
+            <ul className="m-0 grid list-none grid-cols-[minmax(0,1fr)] gap-x-14 p-0 lg:grid-cols-2" onClickCapture={() => remember(results.query)}>
               {results.items.map((a) => (
                 <ArticleRow key={a.id} article={a} />
               ))}
@@ -219,7 +219,7 @@ export default function Search() {
                 <h2 id="trend-h" className="section-title mb-2">
                   {t("search.trending")}
                 </h2>
-                <ol className="m-0 list-none p-0">
+                <ol className="m-0 grid list-none grid-cols-[minmax(0,1fr)] p-0 lg:grid-cols-2 lg:gap-x-14">
                   {trending.map((p, i) => {
                     const a = pageToArticle(p, trendingLang);
                     return (

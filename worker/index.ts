@@ -3,6 +3,7 @@
  * - Static SPA pages with security headers & 103 Early Hints preload
  * - Edge-cached Dynamic OG cards for social crawlers (24h Cache API)
  * - Edge-cached Wikimedia Featured Feed proxy `/api/featured` (30m Cache API)
+ * - Edge-cached Wikimedia Related Pages proxy `/api/related` (24h Cache API)
  * - D1-backed Anonymous Crowd Pulse `/api/pulse` (5m edge cache on reads)
  *
  * Static assets (`/assets/*`, `/index/*`, fonts, icons, `/sw.js`) bypass this
@@ -62,7 +63,7 @@ const UA = "ScrollEdge/1.0 (https://scroll.alexspark.es; MIT)";
 
 const SECURITY_HEADERS: Record<string, string> = {
   "Content-Security-Policy":
-    "default-src 'self'; script-src 'self' https://cloud.umami.is; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.wikimedia.org https://*.wikipedia.org https://tile.openstreetmap.org; connect-src 'self' https://en.wikipedia.org https://es.wikipedia.org https://fr.wikipedia.org https://de.wikipedia.org https://pt.wikipedia.org https://it.wikipedia.org https://ja.wikipedia.org https://*.wikimedia.org https://cloud.umami.is https://api-gateway.umami.dev; font-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests",
+    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.wikimedia.org https://*.wikipedia.org https://tile.openstreetmap.org; connect-src 'self' https://en.wikipedia.org https://es.wikipedia.org https://fr.wikipedia.org https://de.wikipedia.org https://pt.wikipedia.org https://it.wikipedia.org https://ja.wikipedia.org https://*.wikimedia.org; font-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests",
   "X-Frame-Options": "DENY",
   "X-Content-Type-Options": "nosniff",
   "Referrer-Policy": "no-referrer",
@@ -284,6 +285,48 @@ async function handleFeatured(url: URL, ctx: ExecutionContext): Promise<Response
   return response;
 }
 
+/**
+ * Edge-cached Wikimedia Related Pages proxy (24h TTL).
+ * Eliminates Wikimedia's missing CORS header on `/api/rest_v1/page/related/{slug}`.
+ */
+async function handleRelated(url: URL, ctx: ExecutionContext): Promise<Response> {
+  const lang = url.searchParams.get("lang") ?? "";
+  const title = url.searchParams.get("title") ?? "";
+  if (!LANGS.has(lang)) return json({ error: "bad lang" }, 400);
+  const ref = parseRef(`${lang}:${title}`);
+  if (!ref) return json({ error: "bad title" }, 400);
+
+  const cache = edgeCache();
+  const cacheKey = new Request(
+    `https://related.scroll.internal/${lang}/${encodeURIComponent(ref.title)}`,
+    { method: "GET" }
+  );
+  if (cache) {
+    const hit = await cache.match(cacheKey);
+    if (hit) return hit;
+  }
+
+  try {
+    const slug = encodeURIComponent(ref.title.replace(/ /g, "_"));
+    const res = await fetch(`https://${ref.lang}.wikipedia.org/api/rest_v1/page/related/${slug}`, {
+      headers: { Accept: "application/json", "User-Agent": UA },
+    });
+    if (!res.ok) {
+      return json({ pages: [] }, 200, "public, max-age=300, s-maxage=300");
+    }
+    const data = (await res.json()) as { pages?: unknown };
+    const response = json(
+      { pages: Array.isArray(data.pages) ? data.pages : [] },
+      200,
+      "public, max-age=3600, s-maxage=86400, stale-while-revalidate=86400"
+    );
+    if (cache) ctx.waitUntil(cache.put(cacheKey, response.clone()));
+    return response;
+  } catch {
+    return json({ pages: [] }, 200, "public, max-age=300, s-maxage=300");
+  }
+}
+
 async function handlePulse(req: Request, url: URL, env: Env, ctx: ExecutionContext): Promise<Response> {
   const db = env.PULSE_DB;
   if (!db) return json({ configured: false }, 200);
@@ -410,6 +453,9 @@ export default {
     }
     if (url.pathname === "/api/featured") {
       return handleFeatured(url, ctx);
+    }
+    if (url.pathname === "/api/related") {
+      return handleRelated(url, ctx);
     }
     if (url.pathname === "/api/og") {
       return handleOg(url, ctx);

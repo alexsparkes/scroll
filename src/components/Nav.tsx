@@ -1,6 +1,6 @@
 import { NavLink } from "react-router";
 import { useTranslation } from "react-i18next";
-import { Bookmark, Compass, Ellipsis, GalleryVerticalEnd, Search } from "lucide-react";
+import { Bookmark, Compass, GalleryVerticalEnd, Search, SlidersHorizontal } from "lucide-react";
 import { useSaved } from "../state/saved";
 
 export function Nav() {
@@ -13,7 +13,7 @@ export function Nav() {
     { to: "/discover", label: t("nav.discover"), icon: Compass },
     { to: "/search", label: t("nav.search"), icon: Search },
     { to: "/saved", label: t("nav.saved"), icon: Bookmark, badge: unread },
-    { to: "/more", label: t("nav.more"), icon: Ellipsis },
+    { to: "/more", label: t("nav.more"), icon: SlidersHorizontal },
   ];
 
   return (
