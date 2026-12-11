@@ -326,6 +326,9 @@ const it: Resources = {
     places: "Città, paesaggi e luoghi da conoscere.",
   },
   topic: {
+    tabAll: "Articoli",
+    savedEmpty: "Ancora nulla salvato da {{topic}}. Tocca il segnalibro su un articolo e comparirà qui.",
+    inFeed: "Nel tuo feed",
     label: "Feed {{topic}}",
     scroll: "Scorri",
     more: "Altro su {{topic}}",

@@ -2593,8 +2593,31 @@ html[data-theme="dark"] .world-map .leaflet-tile-pane {
 
 /* ───────────────────── Topic page: a profile-style wall of tiles ───────────────────── */
 
+/* The page's own scrollbar appears once tiles fill in; reserve its lane so the wall never shifts sideways. */
+html:has(.topic-page) {
+  scrollbar-gutter: stable;
+}
 .topic-back {
-  margin: 0 0 8px -10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  margin: 0 0 6px -8px;
+  padding: 0 14px 0 8px;
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  transition: color 160ms ease, background-color 160ms ease, transform 160ms var(--ease-out);
+}
+.topic-back:active {
+  transform: scale(0.97);
+}
+@media (hover: hover) {
+  .topic-back:hover {
+    background: var(--surface);
+    color: var(--ink);
+  }
 }
 .topic-head {
   display: flex;
@@ -2641,8 +2664,66 @@ html[data-theme="dark"] .world-map .leaflet-tile-pane {
 }
 .topic-actions {
   display: flex;
-  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 8px;
   margin-top: 6px;
+}
+.topic-level {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin-left: 8px;
+}
+.topic-level-label {
+  color: var(--muted);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+.topic-tabs {
+  display: flex;
+  gap: 28px;
+  border-bottom: 1px solid var(--line);
+}
+.topic-tabs button {
+  position: relative;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  min-height: 48px;
+  padding: 0 2px;
+  align-items: center;
+  color: var(--muted);
+  font-size: 1rem;
+  font-weight: 600;
+  transition: color 160ms ease;
+}
+.topic-tabs button .tnum {
+  font-size: 0.8125rem;
+  color: var(--muted);
+}
+.topic-tabs button[aria-selected="true"] {
+  color: var(--ink);
+}
+.topic-tabs button[aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  bottom: -1px;
+  left: 0;
+  height: 2px;
+  background: var(--ink);
+}
+@media (hover: hover) {
+  .topic-tabs button:hover {
+    color: var(--ink);
+  }
+}
+.topic-empty {
+  max-width: 32ch;
+  color: var(--muted);
+  text-align: center;
+  text-wrap: balance;
 }
 @media (min-width: 1024px) {
   .topic-avatar {
@@ -2665,6 +2746,10 @@ html[data-theme="dark"] .world-map .leaflet-tile-pane {
   list-style: none;
   border-top: 1px solid var(--line);
   padding-top: 20px;
+}
+.topic-grid[data-tabbed] {
+  border-top: 0;
+  padding-top: 18px;
 }
 @media (min-width: 640px) {
   .topic-grid {

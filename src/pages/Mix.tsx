@@ -12,17 +12,9 @@ import { TasteInvite } from "../components/TasteInvite";
 import { tasteLink } from "../lib/links";
 import { shareText } from "../lib/share";
 import { useToast } from "../state/toast";
+import { LEVELS, levelOf } from "../lib/topicLevel";
 
 const MODES: Mode[] = ["random", "balanced", "focused"];
-
-const LEVELS = [
-  { key: "off", weight: 0 },
-  { key: "less", weight: 0.1 },
-  { key: "some", weight: 0.5 },
-  { key: "more", weight: 1.2 },
-] as const;
-
-const levelOf = (w: number) => (w <= 0 ? "off" : w >= 0.8 ? "more" : w >= 0.3 ? "some" : "less");
 
 export default function Mix() {
   const { t } = useTranslation();

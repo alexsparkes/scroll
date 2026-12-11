@@ -326,6 +326,9 @@ const fr: Resources = {
     places: "Villes, paysages et lieux à connaître.",
   },
   topic: {
+    tabAll: "Articles",
+    savedEmpty: "Rien d’enregistré dans {{topic}} pour l’instant. Touchez le marque-page d’un article et il apparaîtra ici.",
+    inFeed: "Dans votre fil",
     label: "Fil {{topic}}",
     scroll: "Faire défiler",
     more: "Plus de {{topic}}",

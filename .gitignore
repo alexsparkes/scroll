@@ -28,3 +28,6 @@ dist-ssr
 .agents/
 skills-lock.json
 .claude/skills/
+
+# Local wrangler dev state
+.wrangler/

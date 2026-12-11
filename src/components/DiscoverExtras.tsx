@@ -8,6 +8,7 @@ import { useLang } from "../lib/useLang";
 import { dayKey, streakOf, todayReads, useStats } from "../state/stats";
 import { GOALS, setGoal, useGoal } from "../state/goal";
 import { TOPICS, type TopicId } from "../lib/topics";
+import { prefetchTopic } from "../lib/discovery";
 import { topicImage, useTopicImages } from "../lib/useTopicImages";
 import { toneFor } from "../lib/tone";
 import { articleId, resizeThumb } from "../lib/wiki";
@@ -240,6 +241,7 @@ export function GoalDrawer({ id, onClose }: { id?: string; onClose: () => void }
 }
 
 function TopicTile({ id, label, img }: { id: TopicId; label: string; img?: string }) {
+  const lang = useLang();
   const primary = img ? resizeThumb(img, 480) : undefined;
   const [failedState, setFailedState] = useState<{ img: string; mode: "raw" | "failed" } | null>(null);
   const src =
@@ -254,6 +256,9 @@ function TopicTile({ id, label, img }: { id: TopicId; label: string; img?: strin
   return (
     <Link
       to={`/topic?t=${id}`}
+      onPointerEnter={() => prefetchTopic(lang, id)}
+      onFocus={() => prefetchTopic(lang, id)}
+      onTouchStart={() => prefetchTopic(lang, id)}
       className="group relative block aspect-[4/3] overflow-hidden rounded-2xl border border-line no-underline transition-transform duration-200 ease-out active:scale-[0.98]"
       style={{ background: toneFor(id) }}
     >

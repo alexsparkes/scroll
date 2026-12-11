@@ -326,6 +326,9 @@ const ja: Resources = {
     places: "都市、風景、知っておきたい場所。",
   },
   topic: {
+    tabAll: "記事",
+    savedEmpty: "{{topic}}で保存した記事はまだありません。記事のしおりをタップすると、ここに表示されます。",
+    inFeed: "フィードでの表示",
     label: "{{topic}}のフィード",
     scroll: "スクロールで読む",
     more: "{{topic}}をもっと",

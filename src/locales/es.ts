@@ -326,6 +326,9 @@ const es: Resources = {
     places: "Ciudades, paisajes y lugares que merece la pena conocer.",
   },
   topic: {
+    tabAll: "Artículos",
+    savedEmpty: "Aún no has guardado nada de {{topic}}. Toca el marcador en cualquier artículo y aparecerá aquí.",
+    inFeed: "En tu feed",
     label: "Feed de {{topic}}",
     scroll: "Recorrer",
     more: "Más de {{topic}}",

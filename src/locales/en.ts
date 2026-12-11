@@ -326,6 +326,9 @@ const en = {
     places: "Cities, landscapes and places worth knowing.",
   },
   topic: {
+    tabAll: "Articles",
+    savedEmpty: "Nothing saved from {{topic}} yet. Tap the bookmark on any article here and it will show up in this tab.",
+    inFeed: "In your feed",
     label: "{{topic}} feed",
     scroll: "Scroll through",
     more: "More {{topic}}",

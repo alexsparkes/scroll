@@ -22,6 +22,8 @@ export interface SavedArticle {
   read: boolean;
   /** Name of the collection it belongs to, if any. */
   list?: string;
+  /** Interest it came from, when known (powers the Saved tab on topic pages). */
+  topic?: string;
 }
 
 const KEY = "scroll.saved.v2";
@@ -140,6 +142,7 @@ export function SavedProvider({ children }: { children: ReactNode }) {
                   image: article.image,
                   savedAt: Date.now(),
                   read: false,
+                  topic: article.topic,
                 },
                 ...prev.filter((a) => a.id !== article.id),
               ]

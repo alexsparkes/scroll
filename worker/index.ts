@@ -9,6 +9,7 @@
  * Static assets (`/assets/*`, `/index/*`, fonts, icons, `/sw.js`) bypass this
  * Worker completely via `wrangler.jsonc` `run_worker_first` + `public/_headers`.
  */
+import { TOPICS } from "../src/lib/topics";
 
 interface D1Result<T = Record<string, unknown>> {
   results: T[];
@@ -327,6 +328,68 @@ async function handleRelated(url: URL, ctx: ExecutionContext): Promise<Response>
   }
 }
 
+/**
+ * A pool of random articles for one interest, in one cached response. Wikipedia's random topic search
+ * is slow (~1s+), so the edge runs it a few times in parallel, merges the results and shares them for a
+ * few minutes; the client shuffles the pool and only goes back to Wikipedia once it runs dry.
+ */
+async function handleTopic(url: URL, ctx: ExecutionContext): Promise<Response> {
+  const lang = url.searchParams.get("lang") ?? "";
+  const topic = url.searchParams.get("t") ?? "";
+  const def = TOPICS.find((x) => x.id === topic);
+  if (!LANGS.has(lang) || !def) return json({ error: "bad request" }, 400);
+
+  const cache = edgeCache();
+  const cacheKey = new Request(`https://topic.scroll.internal/${lang}/${topic}`, { method: "GET" });
+  if (cache) {
+    const hit = await cache.match(cacheKey);
+    if (hit) return hit;
+  }
+
+  const one = async () => {
+    const qs = new URLSearchParams({
+      action: "query",
+      format: "json",
+      formatversion: "2",
+      generator: "search",
+      gsrsearch: `articletopic:${def.search}`,
+      gsrnamespace: "0",
+      gsrsort: "random",
+      gsrlimit: "20",
+      prop: "extracts|pageimages|description|info",
+      exintro: "1",
+      explaintext: "1",
+      exsentences: "4",
+      exlimit: "max",
+      piprop: "thumbnail",
+      pithumbsize: "960",
+      pilimit: "max",
+    });
+    const res = await fetch(`https://${lang}.wikipedia.org/w/api.php?${qs}`, {
+      headers: { Accept: "application/json", "User-Agent": UA },
+    });
+    if (!res.ok) return [] as Record<string, unknown>[];
+    const data = (await res.json()) as { query?: { pages?: Record<string, unknown>[] } };
+    return data.query?.pages ?? [];
+  };
+
+  try {
+    const batches = await Promise.all([one(), one(), one()].map((p) => p.catch(() => [] as Record<string, unknown>[])));
+    const seen = new Set<unknown>();
+    const pages = batches.flat().filter((p) => {
+      if (seen.has(p.pageid)) return false;
+      seen.add(p.pageid);
+      return true;
+    });
+    if (pages.length === 0) return json({ pages: [] }, 200, "public, max-age=30");
+    const response = json({ pages }, 200, "public, max-age=120, s-maxage=240, stale-while-revalidate=600");
+    if (cache) ctx.waitUntil(cache.put(cacheKey, response.clone()));
+    return response;
+  } catch {
+    return json({ pages: [] }, 200, "public, max-age=30");
+  }
+}
+
 async function handlePulse(req: Request, url: URL, env: Env, ctx: ExecutionContext): Promise<Response> {
   const db = env.PULSE_DB;
   if (!db) return json({ configured: false }, 200);
@@ -456,6 +519,9 @@ export default {
     }
     if (url.pathname === "/api/related") {
       return handleRelated(url, ctx);
+    }
+    if (url.pathname === "/api/topic") {
+      return handleTopic(url, ctx);
     }
     if (url.pathname === "/api/og") {
       return handleOg(url, ctx);

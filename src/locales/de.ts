@@ -326,6 +326,9 @@ const de: Resources = {
     places: "Städte, Landschaften und Orte, die man kennen sollte.",
   },
   topic: {
+    tabAll: "Artikel",
+    savedEmpty: "Noch nichts aus {{topic}} gespeichert. Tippe bei einem Artikel auf das Lesezeichen, dann erscheint er hier.",
+    inFeed: "In deinem Feed",
     label: "{{topic}}-Feed",
     scroll: "Durchscrollen",
     more: "Mehr {{topic}}",

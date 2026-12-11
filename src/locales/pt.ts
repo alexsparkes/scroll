@@ -326,6 +326,9 @@ const pt: Resources = {
     places: "Cidades, paisagens e lugares que vale conhecer.",
   },
   topic: {
+    tabAll: "Artigos",
+    savedEmpty: "Ainda não guardaste nada de {{topic}}. Toca no marcador de qualquer artigo e ele aparece aqui.",
+    inFeed: "No teu feed",
     label: "Feed de {{topic}}",
     scroll: "Percorrer",
     more: "Mais de {{topic}}",

@@ -18,13 +18,68 @@ type Pages = { query?: { pages?: RawPage[] } };
 const linkCache = new Map<string, string[]>();
 const LINK_CACHE_MAX = 40;
 
-/** Random articles of one interest, via Wikipedia's own topic classifier. */
+/**
+ * Random articles of one interest, via Wikipedia's own topic classifier.
+ *
+ * Wikipedia's random topic search is slow, so the edge (`/api/topic`) builds a cached pool of ~40
+ * articles per interest. We shuffle that pool and hand it out in slices, so a topic page paints from one
+ * fast request and the next batches cost nothing. Only when the pool runs dry (or the edge is
+ * unavailable, e.g. `vite dev`) do we fall back to asking Wikipedia directly.
+ */
+const topicPool = new Map<string, Article[]>();
+const topicServed = new Map<string, Set<string>>();
+const topicFilling = new Map<string, Promise<void>>();
+
+function fillTopicPool(lang: LangCode, topic: TopicId): Promise<void> {
+  const key = `${lang}:${topic}`;
+  const running = topicFilling.get(key);
+  if (running) return running;
+  const job = (async () => {
+    try {
+      const res = await fetch(`/api/topic?lang=${lang}&t=${topic}`);
+      if (!res.ok || !(res.headers.get("content-type") ?? "").includes("json")) return;
+      const data = (await res.json()) as { pages?: RawPage[] };
+      const served = topicServed.get(key) ?? new Set<string>();
+      topicServed.set(key, served);
+      const inPool = new Set((topicPool.get(key) ?? []).map((a) => a.id));
+      const fresh = feedWorthy(data.pages ?? [], lang)
+        .filter((a) => !served.has(a.id) && !inPool.has(a.id))
+        .map((a): Article => ({ ...a, topic, source: { kind: "topic", topic } }));
+      topicPool.set(key, [...(topicPool.get(key) ?? []), ...shuffle(fresh)]);
+    } catch {
+      /* the direct query below takes over */
+    } finally {
+      topicFilling.delete(key);
+    }
+  })();
+  topicFilling.set(key, job);
+  return job;
+}
+
+/** Warm a topic before the user opens it (hover or focus on its tile). */
+export function prefetchTopic(lang: LangCode, topic: TopicId): void {
+  if ((topicPool.get(`${lang}:${topic}`)?.length ?? 0) >= 12) return;
+  void fillTopicPool(lang, topic);
+}
+
 export async function fetchTopicBatch(
   lang: LangCode,
   topic: TopicId,
   limit: number,
   signal?: AbortSignal
 ): Promise<Article[]> {
+  const key = `${lang}:${topic}`;
+  if ((topicPool.get(key)?.length ?? 0) < limit) await fillTopicPool(lang, topic);
+  if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
+  const pool = topicPool.get(key);
+  if (pool && pool.length > 0) {
+    const out = pool.splice(0, limit);
+    const served = topicServed.get(key) ?? new Set<string>();
+    out.forEach((a) => served.add(a.id));
+    topicServed.set(key, served);
+    return out;
+  }
+
   const data = await action<Pages>(
     lang,
     {
