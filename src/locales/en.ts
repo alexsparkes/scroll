@@ -38,6 +38,7 @@ const en = {
     shortcuts: "J / K to move, S to save, Enter to read",
   },
   reader: {
+    contents: "Contents",
     close: "Close reader",
     back: "Back to {{title}}",
     openOnWikipedia: "Open on Wikipedia",
@@ -326,6 +327,7 @@ const en = {
   },
   topic: {
     label: "{{topic}} feed",
+    scroll: "Scroll through",
     more: "More {{topic}}",
   },
   surprise: {

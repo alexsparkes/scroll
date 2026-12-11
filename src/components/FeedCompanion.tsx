@@ -27,11 +27,25 @@ export function FeedCompanion({ entries, activeIndex, onJump }: Props) {
   const doneToday = todayReads(stats);
   const pct = goal ? Math.min(1, doneToday / goal) : 0;
 
-  const upcoming: { index: number; title: string; desc?: string; image?: { src: string; width: number; height: number } }[] = [];
-  for (let i = activeIndex + 1; i < entries.length && upcoming.length < 4; i++) {
+  // A sliding window over the feed's articles. Rows keep a stable key and only change `slot`, so CSS
+  // transitions glide them up as you scroll: slot -1 is the article you just left (fading out above),
+  // 0..VISIBLE-1 are on show, and slot VISIBLE waits invisibly below, ready to rise in.
+  const VISIBLE = 4;
+  type Row = { key: string; slot: number; index: number; title: string; desc?: string; image?: { src: string; width: number; height: number } };
+  const rows: Row[] = [];
+  for (let i = Math.min(activeIndex, entries.length - 1); i >= 0; i--) {
     const e = entries[i];
     if (e.kind === "article") {
-      upcoming.push({
+      rows.push({ key: e.key, slot: -1, index: i, title: e.article.title, desc: e.article.description, image: e.article.image });
+      break;
+    }
+  }
+  for (let i = activeIndex + 1; i < entries.length && rows.length < VISIBLE + 2; i++) {
+    const e = entries[i];
+    if (e.kind === "article") {
+      rows.push({
+        key: e.key,
+        slot: rows.filter((r) => r.slot >= 0).length,
         index: i,
         title: e.article.title,
         desc: e.article.description,
@@ -39,6 +53,7 @@ export function FeedCompanion({ entries, activeIndex, onJump }: Props) {
       });
     }
   }
+  const shown = Math.min(VISIBLE, rows.filter((r) => r.slot >= 0).length);
 
   return (
     <aside className="feed-companion" aria-label={t("discover.title")}>
@@ -85,23 +100,33 @@ export function FeedCompanion({ entries, activeIndex, onJump }: Props) {
         </div>
       </section>
 
-      {upcoming.length > 0 && (
+      {shown > 0 && (
         <section className="companion-next" aria-labelledby="companion-next-title">
           <h2 id="companion-next-title" className="companion-heading">
             {t("feed.next")}
           </h2>
-          <ul className="companion-queue">
-            {upcoming.map((item) => (
-              <li key={`${item.index}-${item.title}`}>
-                <button type="button" onClick={() => onJump(item.index)} className="companion-row">
-                  <Thumb article={{ title: item.title, image: item.image }} size={52} />
-                  <span className="companion-row-text">
-                    <span className="companion-row-title">{item.title}</span>
-                    {item.desc && <span className="companion-row-desc">{item.desc}</span>}
-                  </span>
-                </button>
-              </li>
-            ))}
+          <ul className="companion-queue" style={{ "--rows": shown } as React.CSSProperties}>
+            {rows.map((row) => {
+              const hidden = row.slot < 0 || row.slot >= VISIBLE;
+              return (
+                <li
+                  key={row.key}
+                  className="companion-slot"
+                  data-first={row.slot === 0 || undefined}
+                  style={{ "--slot": row.slot } as React.CSSProperties}
+                  aria-hidden={hidden || undefined}
+                  inert={hidden || undefined}
+                >
+                  <button type="button" onClick={() => onJump(row.index)} className="companion-row">
+                    <Thumb article={{ title: row.title, image: row.image }} size={52} />
+                    <span className="companion-row-text">
+                      <span className="companion-row-title">{row.title}</span>
+                      {row.desc && <span className="companion-row-desc">{row.desc}</span>}
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
           </ul>
         </section>
       )}

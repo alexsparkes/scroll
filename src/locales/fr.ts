@@ -33,6 +33,7 @@ const fr: Resources = {
     shortcuts: "J / K pour naviguer, S pour enregistrer, Entrée pour lire",
   },
   reader: {
+    contents: "Sommaire",
     close: "Fermer le lecteur",
     back: "Retour à {{title}}",
     openOnWikipedia: "Ouvrir sur Wikipédia",
@@ -326,6 +327,7 @@ const fr: Resources = {
   },
   topic: {
     label: "Fil {{topic}}",
+    scroll: "Faire défiler",
     more: "Plus de {{topic}}",
   },
   surprise: {

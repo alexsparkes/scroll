@@ -83,6 +83,10 @@ function ReaderSheet({
   const closingRef = useRef(false);
   const closeTimerRef = useRef<number | null>(null);
   const [trail, setTrail] = useState<ReaderTarget[]>([]);
+  // Contents: the article's own section headings, read back from the rendered body.
+  const [toc, setToc] = useState<string[]>([]);
+  const [activeToc, setActiveToc] = useState(-1);
+  const tocCount = useRef(0);
   const trailTitle = trail.at(-1)?.title ?? null;
 
   useEffect(() => {
@@ -347,6 +351,40 @@ function ReaderSheet({
     setScrolled(el.scrollTop > 240);
     const max = el.scrollHeight - el.clientHeight;
     progress.current?.style.setProperty("--p", String(max > 0 ? Math.min(1, el.scrollTop / max) : 0));
+    if (tocCount.current >= 3) {
+      const line = el.getBoundingClientRect().top + 120;
+      let idx = -1;
+      el.querySelectorAll(".prose-wiki h2").forEach((h, i) => {
+        if (h.getBoundingClientRect().top <= line) idx = i;
+      });
+      setActiveToc(idx);
+    }
+  }, []);
+
+  // Rebuild the contents whenever the body changes (lead first, then the full article).
+  useEffect(() => {
+    const heads = scroller.current?.querySelectorAll(".prose-wiki h2");
+    const list = heads ? Array.from(heads, (h) => (h.textContent ?? "").trim()).filter(Boolean) : [];
+    tocCount.current = list.length;
+    setToc((prev) => (prev.length === list.length && prev.every((x, i) => x === list[i]) ? prev : list));
+  }, [view.html, view.partial]);
+
+  const jumpTo = useCallback((i: number) => {
+    const el = scroller.current;
+    if (!el) return;
+    setActiveToc(i);
+    if (i < 0) {
+      el.scrollTo({ top: 0 });
+      return;
+    }
+    // Sections off-screen are size-estimated (content-visibility), so settle once more after layout.
+    const go = () => {
+      const h = el.querySelectorAll(".prose-wiki h2")[i];
+      if (!h) return;
+      el.scrollTo({ top: h.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop - 24 });
+    };
+    go();
+    requestAnimationFrame(() => requestAnimationFrame(go));
   }, []);
 
   const goTo = useCallback(
@@ -563,81 +601,104 @@ function ReaderSheet({
               ) : loadingBody && !view.article ? (
                 <div className="skeleton !rounded-none" style={{ height: "26dvh" }} />
               ) : null}
-              <header className="reader-head">
-                <h1 className="reader-title">{article.title}</h1>
-                {article.description && <p className="reader-sub">{article.description}</p>}
-              </header>
-              {view.html ? (
-                <>
-                  <div
-                    className="prose-wiki"
-                    lang={target.lang}
-                    onClick={onBodyClick}
-                    dangerouslySetInnerHTML={{ __html: view.html }}
-                  />
-                  {view.partial && (
-                    <div className="prose-wiki grid gap-3 pt-2" role="status" aria-label={t("reader.loading")}>
-                      {[100, 92, 100, 70].map((w, i) => (
+              <div className="reader-layout">
+                {toc.length >= 3 && (
+                  <nav className="reader-toc" aria-label={t("reader.contents")}>
+                    <p className="reader-toc-title">{t("reader.contents")}</p>
+                    <ul>
+                      <li>
+                        <button type="button" aria-current={activeToc === -1 ? "location" : undefined} onClick={() => jumpTo(-1)}>
+                          {article.title}
+                        </button>
+                      </li>
+                      {toc.map((h, i) => (
+                        <li key={`${i}-${h}`}>
+                          <button type="button" aria-current={activeToc === i ? "location" : undefined} onClick={() => jumpTo(i)}>
+                            {h}
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  </nav>
+                )}
+                <div className="reader-main">
+                  <header className="reader-head">
+                    <h1 className="reader-title">{article.title}</h1>
+                    {article.description && <p className="reader-sub">{article.description}</p>}
+                  </header>
+                  {view.html ? (
+                    <>
+                      <div
+                        className="prose-wiki"
+                        lang={target.lang}
+                        onClick={onBodyClick}
+                        dangerouslySetInnerHTML={{ __html: view.html }}
+                      />
+                      {view.partial && (
+                        <div className="prose-wiki grid gap-3 pt-2" role="status" aria-label={t("reader.loading")}>
+                          {[100, 92, 100, 70].map((w, i) => (
+                            <div key={i} className="skeleton" style={{ height: 16, width: `${w}%` }} />
+                          ))}
+                        </div>
+                      )}
+                      {view.fullFailed && (
+                        <div className="prose-wiki pt-4">
+                          <button type="button" className="btn" onClick={() => setAttempt((n) => n + 1)}>
+                            {t("feed.retry")}
+                          </button>
+                        </div>
+                      )}
+                      <footer className="reader-foot">
+                        <div className="reader-actions">
+                          <button
+                            type="button"
+                            className={`btn ${following ? "" : "btn-primary"}`}
+                            aria-pressed={following}
+                            onClick={() => {
+                              if (following) unfollow(article.lang, article.title);
+                              else follow({ lang: article.lang, title: article.title, thumb: article.image?.src, desc: article.description });
+                            }}
+                          >
+                            {following ? <Check size={16} aria-hidden="true" /> : <Plus size={16} aria-hidden="true" />}
+                            {following ? t("pages.following") : t("pages.follow")}
+                          </button>
+                          <button
+                            type="button"
+                            className="btn"
+                            onClick={() => {
+                              navigate(pageLink(article.lang, article.title));
+                            }}
+                          >
+                            <Network size={16} aria-hidden="true" /> {t("pages.deeper")}
+                          </button>
+                          {trail.length >= 2 && (
+                            <button type="button" className="btn" onClick={shareTrail}>
+                              <RouteIcon size={16} aria-hidden="true" /> {t("trail.share", { count: fullChain.length })}
+                            </button>
+                          )}
+                        </div>
+                        <p className="mt-6">{t("reader.license")}</p>
+                        <p className="mt-2">
+                          <a
+                            className="underline decoration-accent decoration-2 underline-offset-4"
+                            href={external}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                          >
+                            {t("reader.viewSource")}
+                          </a>
+                        </p>
+                      </footer>
+                    </>
+                  ) : (
+                    <div className="prose-wiki grid gap-3 pt-6" role="status" aria-label={t("reader.loading")}>
+                      {[100, 96, 100, 88, 94, 60].map((w, i) => (
                         <div key={i} className="skeleton" style={{ height: 16, width: `${w}%` }} />
                       ))}
                     </div>
                   )}
-                  {view.fullFailed && (
-                    <div className="prose-wiki pt-4">
-                      <button type="button" className="btn" onClick={() => setAttempt((n) => n + 1)}>
-                        {t("feed.retry")}
-                      </button>
-                    </div>
-                  )}
-                  <footer className="reader-foot">
-                    <div className="reader-actions">
-                      <button
-                        type="button"
-                        className={`btn ${following ? "" : "btn-primary"}`}
-                        aria-pressed={following}
-                        onClick={() => {
-                          if (following) unfollow(article.lang, article.title);
-                          else follow({ lang: article.lang, title: article.title, thumb: article.image?.src, desc: article.description });
-                        }}
-                      >
-                        {following ? <Check size={16} aria-hidden="true" /> : <Plus size={16} aria-hidden="true" />}
-                        {following ? t("pages.following") : t("pages.follow")}
-                      </button>
-                      <button
-                        type="button"
-                        className="btn"
-                        onClick={() => {
-                          navigate(pageLink(article.lang, article.title));
-                        }}
-                      >
-                        <Network size={16} aria-hidden="true" /> {t("pages.deeper")}
-                      </button>
-                      {trail.length >= 2 && (
-                        <button type="button" className="btn" onClick={shareTrail}>
-                          <RouteIcon size={16} aria-hidden="true" /> {t("trail.share", { count: fullChain.length })}
-                        </button>
-                      )}
-                    </div>
-                    <p className="mt-6">{t("reader.license")}</p>
-                    <p className="mt-2">
-                      <a
-                        className="underline decoration-accent decoration-2 underline-offset-4"
-                        href={external}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                      >
-                        {t("reader.viewSource")}
-                      </a>
-                    </p>
-                  </footer>
-                </>
-              ) : (
-                <div className="prose-wiki grid gap-3 pt-6" role="status" aria-label={t("reader.loading")}>
-                  {[100, 96, 100, 88, 94, 60].map((w, i) => (
-                    <div key={i} className="skeleton" style={{ height: 16, width: `${w}%` }} />
-                  ))}
                 </div>
-              )}
+              </div>
             </article>
           )}
         </div>

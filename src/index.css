@@ -1068,6 +1068,71 @@
   font-size: 1.0625rem;
 }
 
+/* Contents: only when the reader is wide enough to hold a column beside the text. */
+.reader-toc {
+  display: none;
+}
+@media (min-width: 1440px) {
+  .reader-layout {
+    display: grid;
+    grid-template-columns: 188px minmax(0, 1fr);
+    gap: 0 12px;
+    align-items: start;
+    padding: 0 28px 0 32px;
+  }
+  .reader-toc {
+    position: sticky;
+    top: 0;
+    display: block;
+    max-height: calc(100dvh - 60px);
+    overflow-y: auto;
+    padding: 36px 0 32px;
+    scrollbar-width: none;
+  }
+  .reader-toc::-webkit-scrollbar {
+    display: none;
+  }
+  .reader-toc-title {
+    margin: 0 0 12px;
+    font-family: var(--font-display);
+    font-size: 1.375rem;
+    line-height: 1.1;
+  }
+  .reader-toc ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    border-left: 1px solid var(--line);
+  }
+  .reader-toc button {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    width: 100%;
+    margin-left: -1px;
+    padding: 6px 12px;
+    border-left: 1px solid transparent;
+    color: var(--muted);
+    font-size: 0.8125rem;
+    font-weight: 500;
+    line-height: 1.3;
+    text-align: left;
+    border-radius: 0;
+    transition: color 160ms ease, border-color 160ms ease;
+  }
+  .reader-toc button[aria-current="location"] {
+    border-left-color: var(--accent);
+    color: var(--ink);
+    font-weight: 600;
+  }
+  @media (hover: hover) {
+    .reader-toc button:hover {
+      color: var(--ink);
+    }
+  }
+}
+
 /* Typeset Wikipedia HTML */
 .prose-wiki {
   max-width: var(--reader-measure);
@@ -2253,14 +2318,17 @@ html[data-theme="dark"] .world-map .leaflet-tile-pane {
     right: 344px;
     transition: right 360ms var(--ease-out);
   }
+  :root {
+    --reader-w: max(700px, 54vw);
+  }
   :root.reader-open .feed {
-    right: min(760px, 52vw);
+    right: var(--reader-w);
   }
   :root.reader-open .feed .plate {
     max-width: calc(100% - 120px);
   }
   :root.reader-open .reader {
-    width: min(760px, 52vw);
+    width: var(--reader-w);
   }
   .feed-companion {
     position: fixed;
@@ -2278,6 +2346,18 @@ html[data-theme="dark"] .world-map .leaflet-tile-pane {
   }
   .feed-companion::-webkit-scrollbar {
     display: none;
+  }
+}
+
+/* Wider screens give the reader more of the page: ~58% from 1440px, ~60% (capped) from 1600px. */
+@media (min-width: 1440px) {
+  :root {
+    --reader-w: 58vw;
+  }
+}
+@media (min-width: 1600px) {
+  :root {
+    --reader-w: min(60vw, 1120px);
   }
 }
 
@@ -2393,21 +2473,51 @@ html[data-theme="dark"] .world-map .leaflet-tile-pane {
   font-size: 1.5rem;
   line-height: 1.1;
 }
+/* Rows are laid out by --slot, so a scroll only changes numbers and the transitions do the shuffling. */
 .companion-queue {
+  --row-h: 76px;
+  position: relative;
   display: block;
+  height: calc(var(--row-h) * var(--rows, 4));
   margin: 0;
   padding: 0;
   list-style: none;
+  clip-path: inset(0 -6px);
+  transition: height 420ms var(--ease-out);
 }
-.companion-queue li + li {
+.companion-slot {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: var(--row-h);
   border-top: 1px solid var(--line);
+  opacity: 1;
+  transform: translateY(calc(var(--slot) * var(--row-h)));
+  transition:
+    transform 560ms var(--ease-out) calc(max(var(--slot), 0) * 28ms),
+    opacity 380ms ease calc(max(var(--slot), 0) * 28ms);
+  will-change: transform, opacity;
+}
+@media (prefers-reduced-motion: reduce) {
+  .companion-queue,
+  .companion-slot {
+    transition: none;
+  }
+}
+.companion-slot[data-first] {
+  border-top-color: transparent;
+}
+.companion-slot[aria-hidden="true"] {
+  opacity: 0;
+  pointer-events: none;
 }
 .companion-row {
   display: flex;
   align-items: center;
   gap: 14px;
   width: 100%;
-  padding: 12px 0;
+  height: 100%;
   text-align: left;
   border-radius: 10px;
 }
@@ -2479,6 +2589,181 @@ html[data-theme="dark"] .world-map .leaflet-tile-pane {
 }
 .companion-keys kbd:last-of-type {
   margin-right: 4px;
+}
+
+/* ───────────────────── Topic page: a profile-style wall of tiles ───────────────────── */
+
+.topic-back {
+  margin: 0 0 8px -10px;
+}
+.topic-head {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding-bottom: 28px;
+}
+.topic-avatar {
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 88px;
+  height: 88px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--tone, var(--raised));
+  color: oklch(1 0 0 / 0.85);
+  font-family: var(--font-display);
+  font-size: 2.75rem;
+}
+.topic-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.topic-head-text {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.topic-title {
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: clamp(2.5rem, 8vw, 3.75rem);
+  line-height: 1;
+  letter-spacing: -0.012em;
+}
+.topic-blurb {
+  max-width: 46ch;
+  color: var(--muted);
+  font-size: 1rem;
+  text-wrap: pretty;
+}
+.topic-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 6px;
+}
+@media (min-width: 1024px) {
+  .topic-avatar {
+    width: 132px;
+    height: 132px;
+    font-size: 4rem;
+  }
+  .topic-head {
+    gap: 32px;
+    padding-bottom: 36px;
+  }
+}
+
+.topic-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 152px), 1fr));
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--line);
+  padding-top: 20px;
+}
+@media (min-width: 640px) {
+  .topic-grid {
+    grid-template-columns: repeat(auto-fill, minmax(188px, 1fr));
+    gap: 14px;
+  }
+}
+.topic-grid > li {
+  animation: tile-in 560ms var(--ease-out) both;
+  animation-delay: calc(var(--i, 0) * 36ms);
+}
+@keyframes tile-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+.topic-tile {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 3 / 4.1;
+  overflow: hidden;
+  border-radius: 14px;
+  background: var(--tone, var(--raised));
+  color: var(--plate-ink);
+  text-align: left;
+  isolation: isolate;
+  transition: transform 220ms var(--ease-out);
+}
+.topic-tile:active {
+  transform: scale(0.97);
+}
+.topic-tile-skeleton {
+  border-radius: 14px;
+}
+.topic-tile-img {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 700ms var(--ease-out);
+}
+.topic-tile-initial {
+  position: absolute;
+  inset: 0 0 38% 0;
+  display: grid;
+  place-items: center;
+  z-index: -2;
+  font-family: var(--font-display);
+  font-size: 5rem;
+  color: oklch(1 0 0 / 0.22);
+}
+/* The scrim exists only so the title stays legible over any photograph. */
+.topic-tile::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(to top, oklch(0.1 0.01 60 / 0.82) 0%, oklch(0.1 0.01 60 / 0.35) 38%, transparent 62%);
+}
+.topic-tile-text {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  left: 12px;
+  display: grid;
+  gap: 3px;
+}
+.topic-tile-title {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-family: var(--font-display);
+  font-size: 1.375rem;
+  line-height: 1.08;
+  text-wrap: balance;
+}
+.topic-tile-desc {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: oklch(1 0 0 / 0.72);
+  font-size: 0.75rem;
+}
+@media (hover: hover) {
+  .topic-tile:hover .topic-tile-img {
+    transform: scale(1.05);
+  }
+}
+.topic-foot {
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+  min-height: 72px;
+  padding: 28px 0 8px;
 }
 
 /* ───────────────────── Options page sticky sidebar ───────────────────── */

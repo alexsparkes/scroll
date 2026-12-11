@@ -33,6 +33,7 @@ const ja: Resources = {
     shortcuts: "J / K で移動、S で保存、Enter で読む",
   },
   reader: {
+    contents: "目次",
     close: "リーダーを閉じる",
     back: "{{title}} に戻る",
     openOnWikipedia: "ウィキペディアで開く",
@@ -326,6 +327,7 @@ const ja: Resources = {
   },
   topic: {
     label: "{{topic}}のフィード",
+    scroll: "スクロールで読む",
     more: "{{topic}}をもっと",
   },
   surprise: {
