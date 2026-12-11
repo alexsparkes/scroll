@@ -369,7 +369,7 @@ export function YourPages() {
               <Link to={pageLink(p.lang, p.title)} className="row-open !py-3.5">
                 <Thumb article={{ title: p.title, image }} size={56} />
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate font-display text-[1.375rem] leading-tight">{p.title}</span>
+                  <span className="row-name block truncate font-display text-[1.375rem] leading-tight">{p.title}</span>
                   {desc && <span className="block truncate text-sm text-muted">{desc}</span>}
                 </span>
               </Link>

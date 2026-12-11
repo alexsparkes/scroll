@@ -171,7 +171,7 @@ function Timeline({ items }: { items: WorldItem[] }) {
       <button type="button" className="row-open tl-card" lang={i.lang} onClick={() => open({ lang: i.lang, title: i.title })}>
         <Thumb article={{ title: i.title, image: i.thumb ? { src: i.thumb, width: 84, height: 84 } : undefined }} size={52} />
         <span className="min-w-0 flex-1">
-          <span className="block truncate font-display text-[1.375rem] leading-tight">{i.title}</span>
+          <span className="row-name block truncate font-display text-[1.375rem] leading-tight">{i.title}</span>
           {i.description && <span className="block truncate text-sm text-muted">{i.description}</span>}
         </span>
       </button>

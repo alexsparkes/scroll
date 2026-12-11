@@ -487,7 +487,9 @@
   line-height: 1.45;
 }
 @media (hover: hover) {
-  .row-open:hover .row-title {
+  /* .row-name is the same hover target for rows that set their own title size (ranked lists, timelines). */
+  .row-open:hover .row-title,
+  .row-open:hover .row-name {
     text-decoration: underline;
     text-decoration-color: var(--accent);
     text-decoration-thickness: 2px;
@@ -2740,6 +2742,51 @@ html:has(.topic-page) {
   color: var(--muted);
   text-align: center;
   text-wrap: balance;
+}
+/* Phones and tablets: avatar and name share a row; the description and actions get the full width below,
+   so a long description never squeezes into a narrow column or pushes the tiles off-screen. */
+@media (max-width: 1023px) {
+  .topic-head {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    column-gap: 16px;
+    row-gap: 14px;
+    padding-bottom: 22px;
+  }
+  .topic-head-text {
+    display: contents;
+  }
+  .topic-avatar {
+    width: 64px;
+    height: 64px;
+    font-size: 2rem;
+  }
+  .topic-title {
+    font-size: clamp(2rem, 9vw, 2.75rem);
+    overflow-wrap: anywhere;
+    text-wrap: balance;
+  }
+  .topic-blurb,
+  .topic-actions {
+    grid-column: 1 / -1;
+  }
+  .topic-blurb {
+    max-width: none;
+    font-size: 0.9375rem;
+    line-height: 1.45;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    line-clamp: 3;
+    overflow: hidden;
+  }
+  .topic-actions {
+    margin-top: 0;
+  }
+  .topic-level {
+    margin-left: 0;
+  }
 }
 @media (min-width: 1024px) {
   .topic-avatar {

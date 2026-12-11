@@ -232,7 +232,7 @@ export default function Search() {
                           <span className="w-7 flex-none text-center font-display text-2xl text-muted tnum">{i + 1}</span>
                           <Thumb article={a} size={48} />
                           <span className="min-w-0 flex-1">
-                            <span className="block truncate font-display text-[1.375rem] leading-tight">{a.title}</span>
+                            <span className="row-name block truncate font-display text-[1.375rem] leading-tight">{a.title}</span>
                             {a.description && <span className="block truncate text-sm text-muted">{a.description}</span>}
                           </span>
                         </button>

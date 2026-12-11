@@ -220,7 +220,7 @@ function DiscoverBody({
                       </span>
                       <Thumb article={a} size={48} />
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate font-display text-[1.3125rem] leading-tight">{a.title}</span>
+                        <span className="row-name block truncate font-display text-[1.3125rem] leading-tight">{a.title}</span>
                         <span className="block truncate text-sm text-muted">
                           {a.description ?? ""}
                           {p.views ? (a.description ? " · " : "") + t("discover.views", { value: nf.format(p.views) }) : ""}
@@ -255,7 +255,7 @@ function DiscoverBody({
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="block font-text text-[1.0625rem] leading-snug text-ink-2">{e.text}</span>
-                      <span className="mt-1 block text-sm font-semibold text-muted">{pageToArticle(page, lang).title}</span>
+                      <span className="row-name mt-1 block text-sm font-semibold text-muted">{pageToArticle(page, lang).title}</span>
                     </span>
                   </button>
                 </li>
