@@ -2321,10 +2321,10 @@ html[data-theme="dark"] .world-map .leaflet-tile-pane {
   :root {
     --reader-w: max(700px, 54vw);
   }
-  :root.reader-open .feed {
+  :root.reader-open:not(.reader-closing) .feed {
     right: var(--reader-w);
   }
-  :root.reader-open .feed .plate {
+  :root.reader-open:not(.reader-closing) .feed .plate {
     max-width: calc(100% - 120px);
   }
   :root.reader-open .reader {
@@ -2346,6 +2346,22 @@ html[data-theme="dark"] .world-map .leaflet-tile-pane {
   }
   .feed-companion::-webkit-scrollbar {
     display: none;
+  }
+  /* The Reader (z 61, 520ms slide) travels over the note, so keep the note drawn until the sheet has
+     landed, then fade it out unseen. On close it returns at once, already in place behind the sheet. */
+  .feed-companion {
+    transition: opacity 160ms ease, visibility 0s linear 0s;
+  }
+  :root.reader-open:not(.reader-closing) .feed-companion {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transition: opacity 160ms ease 540ms, visibility 0s linear 700ms;
+  }
+}
+@media (min-width: 1280px) and (prefers-reduced-motion: reduce) {
+  :root.reader-open:not(.reader-closing) .feed-companion {
+    transition: none;
   }
 }
 

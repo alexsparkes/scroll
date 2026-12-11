@@ -107,6 +107,8 @@ function ReaderSheet({
       return;
     }
     const isDesktop = window.innerWidth >= 1024;
+    // Bring the feed and its margin note back first, so they are already in place behind the sliding sheet.
+    document.documentElement.classList.add("reader-closing");
     // Clear entrance animation fill so inline transform transition takes effect cleanly.
     el.style.animation = "none";
     void el.offsetHeight;
@@ -242,7 +244,7 @@ function ReaderSheet({
     document.documentElement.classList.add("reader-open");
     sheet.current?.focus();
     return () => {
-      document.documentElement.classList.remove("reader-open");
+      document.documentElement.classList.remove("reader-open", "reader-closing");
       opener?.focus?.({ preventScroll: true });
     };
   }, []);

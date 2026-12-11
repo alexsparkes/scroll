@@ -565,7 +565,8 @@ export function PlateFeed({
         </div>
       )}
     </div>
-    {!readerOpen && <FeedCompanion entries={entries} activeIndex={activeIndex} onJump={scrollToIndex} />}
+    {/* Stays mounted under the Reader: CSS hides it only after the sheet has slid over it. */}
+    <FeedCompanion entries={entries} activeIndex={activeIndex} onJump={scrollToIndex} />
     </>
   );
 }
