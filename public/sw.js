@@ -1,5 +1,5 @@
 /* Scroll service worker: keeps the app shell, recent articles and their pictures available offline. */
-const VERSION = "v4";
+const VERSION = "v5";
 const SHELL = `scroll-shell-${VERSION}`;
 const ASSETS = `scroll-assets-${VERSION}`;
 const IMAGES = `scroll-img-${VERSION}`;
@@ -12,10 +12,13 @@ const SHELL_URLS = ["/", "/theme-init.js", "/manifest.webmanifest", "/scroll-log
 const trimming = new Map();
 
 self.addEventListener("install", (e) => {
+  // Pre-cache best-effort: one flaky request (DNS blip, domain move) must never fail the whole install,
+  // otherwise an old worker with stale cached pages would stay in control forever.
   e.waitUntil(
     caches
       .open(SHELL)
-      .then((c) => c.addAll(SHELL_URLS))
+      .then((c) => Promise.all(SHELL_URLS.map((u) => c.add(u).catch(() => {}))))
+      .catch(() => {})
       .then(() => self.skipWaiting())
   );
 });

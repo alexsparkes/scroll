@@ -2271,7 +2271,7 @@ html[data-theme="dark"] .world-map .leaflet-tile-pane {
     width: 304px;
     display: flex;
     flex-direction: column;
-    gap: 14px;
+    gap: 28px;
     overflow-y: auto;
     scrollbar-width: none;
     padding-bottom: 8px;
@@ -2281,95 +2281,204 @@ html[data-theme="dark"] .world-map .leaflet-tile-pane {
   }
 }
 
-.companion-card {
-  padding: 16px;
-  border-radius: 20px;
-  border: 1px solid var(--line);
-  background: var(--surface);
+/* Margin note beside the feed: rows and hairlines, never cards. Serif = names, sans = things you press. */
+.feed-companion a {
+  text-decoration: none;
+  color: inherit;
+}
+.companion-today {
+  display: grid;
+  gap: 18px;
 }
 .companion-daily {
   display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  border-radius: 12px;
+}
+.companion-daily-text {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.companion-title {
+  font-family: var(--font-display);
+  font-size: 2rem;
+  line-height: 1.02;
+  letter-spacing: -0.005em;
+  text-wrap: balance;
+}
+.companion-sub {
+  color: var(--muted);
+  font-size: 0.875rem;
+  line-height: 1.4;
+  text-wrap: pretty;
+}
+.companion-daily-end {
+  display: inline-flex;
+  flex: none;
   align-items: center;
+  gap: 10px;
+  padding-top: 6px;
+  color: var(--muted);
+  transition: color 160ms ease, transform 200ms var(--ease-out);
+}
+.companion-streak {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--accent-ink);
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+@media (hover: hover) {
+  .companion-daily:hover .companion-daily-end {
+    color: var(--ink);
+    transform: translateX(2px);
+  }
+}
+
+.companion-goal {
+  display: grid;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  font-weight: 500;
+}
+.companion-goal-line {
+  display: flex;
+  align-items: baseline;
   justify-content: space-between;
   gap: 12px;
-  text-decoration: none;
-  color: var(--ink);
 }
+.companion-goal-line .tnum {
+  color: var(--ink);
+  font-weight: 600;
+}
+.companion-goal-track {
+  display: block;
+  height: 3px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--raised);
+}
+.companion-goal-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+  transition: width 600ms var(--ease-out);
+}
+
 .companion-quick {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
-  margin-top: 14px;
-  padding-top: 12px;
+}
+.companion-quick .btn {
+  min-height: 40px;
+  padding: 0 12px;
+  font-size: 0.875rem;
+}
+
+.companion-next {
+  padding-top: 22px;
   border-top: 1px solid var(--line);
 }
-.companion-pill {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  min-height: 36px;
-  padding: 0 10px;
-  border-radius: 999px;
-  border: 1px solid var(--line);
-  background: var(--bg);
-  color: var(--ink-2);
-  font-size: 0.8125rem;
-  font-weight: 600;
-  text-decoration: none;
-  transition: background-color 160ms ease, color 160ms ease, border-color 160ms ease;
+.companion-heading {
+  margin: 0 0 4px;
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: 1.5rem;
+  line-height: 1.1;
 }
-.companion-pill:hover {
-  background: var(--raised);
-  color: var(--ink);
+.companion-queue {
+  display: block;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
-.companion-goal {
+.companion-queue li + li {
+  border-top: 1px solid var(--line);
+}
+.companion-row {
   display: flex;
   align-items: center;
-  gap: 12px;
-  text-decoration: none;
-  color: var(--ink);
-  transition: background-color 160ms ease;
-}
-.companion-goal:hover {
-  background: var(--raised);
-}
-.companion-up-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
+  gap: 14px;
   width: 100%;
-  padding: 7px 8px;
-  margin: 0 -8px;
-  border-radius: 12px;
-  transition: background-color 150ms ease;
+  padding: 12px 0;
+  text-align: left;
+  border-radius: 10px;
 }
-.companion-up-row:hover {
-  background: var(--raised);
+.companion-row-text {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
 }
+.companion-row-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-display);
+  font-size: 1.25rem;
+  line-height: 1.15;
+}
+.companion-row-desc {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+.companion-row:active .thumb {
+  transform: scale(0.96);
+}
+.companion-row .thumb {
+  transition: transform 160ms var(--ease-out);
+}
+@media (hover: hover) {
+  .companion-row:hover .companion-row-title {
+    text-decoration: underline;
+    text-decoration-color: var(--accent);
+    text-decoration-thickness: 2px;
+    text-underline-offset: 0.16em;
+  }
+}
+
 .companion-keys {
-  margin-top: auto;
   display: flex;
   flex-wrap: wrap;
-  gap: 10px 14px;
-  padding: 4px 6px;
-  font-size: 0.75rem;
+  align-items: center;
+  gap: 8px 18px;
+  margin-top: auto;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
   color: var(--muted);
+  font-size: 0.8125rem;
+}
+.companion-keys span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
 }
 .companion-keys kbd {
   display: inline-grid;
   place-items: center;
-  min-width: 20px;
-  height: 20px;
-  padding: 0 5px;
-  margin-right: 4px;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
   border-radius: 6px;
   border: 1px solid var(--line);
-  background: var(--surface);
+  background: transparent;
   color: var(--ink-2);
   font-family: var(--font-sans);
   font-size: 0.6875rem;
-  font-weight: 700;
+  font-weight: 600;
+}
+.companion-keys kbd:last-of-type {
+  margin-right: 4px;
 }
 
 /* ───────────────────── Options page sticky sidebar ───────────────────── */
