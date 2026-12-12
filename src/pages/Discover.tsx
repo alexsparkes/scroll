@@ -5,20 +5,21 @@ import { ArrowUpRight, Globe2, Shuffle, WifiOff } from "lucide-react";
 import { useFeatured } from "../lib/useFeatured";
 import { useLang } from "../lib/useLang";
 import {
-  isArticleTitle,
   pageToArticle,
   resizeThumb,
   stripTags,
+  visibleMostRead,
   type Article,
   type FeedPage,
   type FeedResponse,
   type LangCode,
 } from "../lib/wiki";
 import { useReader } from "../state/reader";
+import { useSettings } from "../state/settings";
 import { Thumb } from "../components/Thumb";
 import { DailyCard, GoalDrawer, GoalPill, TopicStrip, YourPages } from "../components/DiscoverExtras";
 
-function collectDailyPreviews(feed: FeedResponse | null): string[] {
+function collectDailyPreviews(feed: FeedResponse | null, lang: LangCode, safe: boolean): string[] {
   if (!feed) return [];
   const seen = new Set<string>();
   const add = (src?: string) => {
@@ -27,9 +28,8 @@ function collectDailyPreviews(feed: FeedResponse | null): string[] {
 
   add(feed.tfa?.thumbnail?.source);
 
-  for (const page of feed.mostread?.articles ?? []) {
+  for (const page of visibleMostRead(feed.mostread?.articles ?? [], lang, safe, 20)) {
     if (seen.size >= 3) break;
-    if (!isArticleTitle(page.title)) continue;
     add(page.thumbnail?.source);
   }
 
@@ -57,7 +57,8 @@ export default function Discover() {
   );
 
   const feed = state.status === "ready" ? state.data.feed : null;
-  const dailyPreviews = useMemo(() => collectDailyPreviews(feed), [feed]);
+  const { safeFeed } = useSettings();
+  const dailyPreviews = useMemo(() => collectDailyPreviews(feed, lang, safeFeed), [feed, lang, safeFeed]);
 
   return (
     <div className="page">
@@ -132,7 +133,11 @@ function DiscoverBody({
   const nf = useMemo(() => new Intl.NumberFormat(lang, { notation: "compact", maximumFractionDigits: 1 }), [lang]);
 
   const featured = feed.tfa ? pageToArticle(feed.tfa, lang) : null;
-  const mostRead = (feed.mostread?.articles ?? []).filter((p) => isArticleTitle(p.title)).slice(0, 10);
+  const { safeFeed } = useSettings();
+  const mostRead = useMemo(
+    () => visibleMostRead(feed.mostread?.articles ?? [], lang, safeFeed, 10),
+    [feed, lang, safeFeed]
+  );
   const events = (feed.onthisday ?? []).filter((e) => e.pages?.length).slice(0, 6);
   const picture = feed.image;
   const pictureRaw = picture?.thumbnail?.source;
@@ -212,7 +217,7 @@ function DiscoverBody({
                   <li key={p.title} className="border-b border-line">
                     <button
                       type="button"
-                      className="row-open w-full items-center !gap-3.5 !py-3"
+                      className="row-open w-full !items-center !gap-3.5 !py-3"
                       onClick={() => openPage(p)}
                     >
                       <span className="w-8 flex-none text-center font-display text-[1.75rem] leading-none text-muted tnum">

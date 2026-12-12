@@ -222,9 +222,48 @@ function isGoodPlateImage(img?: WikiImage): boolean {
 const SENSITIVE_TEXT =
   /\b(pornograph\w*|erotic\w*|hentai|bdsm|fetishism|sex(ual)?\s+(act|position|toy|abuse|assault|offender|violence)|prostitut\w*|genital\w*|vulva|penis|scrotum|clitoris|masturbat\w*|orgasm|ejaculat\w*|incest|rape|pedophil\w*|paedophil\w*|suicide|self[- ]harm|autopsy|necros[ie]s|gangrene|decapitat\w*|beheading|lynching|torture|genocide|massacre|holocaust|serial\s+killer|mass\s+murder|school\s+shooting|terrorist\s+attack|carcinoma|melanoma|sarcoma|ulcer|lesion|abscess|amputat\w*|hemorrhage|haemorrhage|prolapse|parasitic\s+worm)\b/i;
 
+/**
+ * Violent-crime pages, matched by the SHAPE of how Wikipedia names an event rather than by loose words,
+ * because words like "murder", "shooting" or "assassination" are also film, sport, fiction and history
+ * ("Murder on the Orient Express", "Shooting at the 2024 Olympics", "Assassination of Julius Caesar").
+ *  - Titles that start with the crime: "Killing of …", "Murder of …", "Stabbing of …".
+ *  - Titles that end in "… shooting" (Parkland shooting), except sport and photography.
+ *  - Short descriptions that name the event: "2026 killing in Brooklyn", "unsolved murder in Boulder".
+ */
+const CRIME_TITLE_START =
+  /^(murders?|killings?|stabbings?|shootings?|rape|kidnapping)\s+of\b|^(Mord an|Meurtre de|Omicidio di|Homicídio de)\b/i;
+const CRIME_TITLE_END = /\bshootings?$/i;
+const NOT_CRIME_SHOOTING = /^shooting\b|\b(skeet|trap|clay|target|sport|sporting|practical|rifle|pistol|air|photo|film|video)\s+shooting$/i;
+const CRIME_DESCRIPTION =
+  /\b\d{4}\s+(killings?|murders?|shootings?|stabbings?|massacres?)\b|\b(unsolved|serial|double|triple|mass|spree)\s+(murders?|killings?|homicides?)\b|\b(mass|school|church|nightclub|workplace)\s+shootings?\b|\b(death|deaths)\s+of\s+(a\s+)?(child|toddler|infant|baby|teen\w*)\b|\bchild\s+(abuse|murder)\b/i;
+
 export function isSensitiveArticle(article: Pick<Article, "title" | "description" | "extract">): boolean {
-  const sample = `${article.title} ${article.description ?? ""} ${article.extract.slice(0, 260)}`;
-  return SENSITIVE_TEXT.test(sample);
+  const title = article.title.replace(/_/g, " ");
+  const description = article.description ?? "";
+  const sample = `${title} ${description} ${article.extract.slice(0, 260)}`;
+  if (SENSITIVE_TEXT.test(sample)) return true;
+  if (CRIME_TITLE_START.test(title)) return true;
+  if (CRIME_TITLE_END.test(title) && !NOT_CRIME_SHOOTING.test(title)) return true;
+  return CRIME_DESCRIPTION.test(description);
+}
+
+/** Year-in-review and "Deaths in 2026" style index pages (all editions): poor rows in a ranked list. */
+const LIST_PAGE_TITLE =
+  /^(Deaths in|Births in|\d{4} in |Lists? of|Liste[sn]? (der|des|de|von)|Lista[s]? (de|di|dei|degli|delle|do|da)\b|Décès en|Muertes en|Defunciones de|Todesfälle|Mortes em|Morti nel|Decessi del|Nati nel|\d{4}年)/i;
+
+/**
+ * The "Most read" pages shown in Discover and Search: real articles only, no index pages, and no
+ * graphic or violent-crime pages while Safe Feed is on.
+ */
+export function visibleMostRead(pages: FeedPage[], lang: LangCode, safe: boolean, limit: number): FeedPage[] {
+  const out: FeedPage[] = [];
+  for (const p of pages) {
+    if (!isArticleTitle(p.title) || LIST_PAGE_TITLE.test(p.title.replace(/_/g, " "))) continue;
+    if (safe && isSensitiveArticle(pageToArticle(p, lang))) continue;
+    out.push(p);
+    if (out.length >= limit) break;
+  }
+  return out;
 }
 
 export function toArticle(page: RawPage, lang: LangCode): Article | null {
@@ -639,9 +678,18 @@ export async function fetchFeatured(
     } catch (e) {
       if ((e as Error).name === "AbortError") throw e;
     }
+    const yesterday = new Date(today.getTime() - 864e5);
     if (!feed || (!feed.tfa && !feed.mostread?.articles?.length)) {
-      const yesterday = new Date(today.getTime() - 864e5);
       feed = await fetchFeedOn(l, yesterday, signal);
+    } else if (!feed.mostread?.articles?.length) {
+      // Wikipedia only publishes a day's "most read" after the day ends, so early in the UTC day today's
+      // feed has no ranking. Keep today's featured content and borrow yesterday's ranking.
+      try {
+        const previous = await fetchFeedOn(l, yesterday, signal);
+        if (previous.mostread?.articles?.length) feed = { ...feed, mostread: previous.mostread };
+      } catch (e) {
+        if ((e as Error).name === "AbortError") throw e;
+      }
     }
     return feed;
   };

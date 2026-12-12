@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Search as SearchIcon, X } from "lucide-react";
-import { fetchSearch, isArticleTitle, pageToArticle, type Article, type LangCode } from "../lib/wiki";
+import { fetchSearch, pageToArticle, visibleMostRead, type Article, type LangCode } from "../lib/wiki";
+import { useSettings } from "../state/settings";
 import { useLang } from "../lib/useLang";
 import { useFeatured } from "../lib/useFeatured";
 import { storage } from "../lib/storage";
@@ -38,6 +39,7 @@ export default function Search() {
   const [recent, setRecent] = useState<string[]>(loadRecent);
   const input = useRef<HTMLInputElement>(null);
   const { state: featured } = useFeatured();
+  const { safeFeed } = useSettings();
 
   // Desktop: focus on arrival and on "/". Phones: don't throw the keyboard up.
   useEffect(() => {
@@ -91,7 +93,7 @@ export default function Search() {
   const trendingLang = featured.status === "ready" ? featured.data.lang : lang;
   const trending =
     featured.status === "ready"
-      ? (featured.data.feed.mostread?.articles ?? []).filter((p) => isArticleTitle(p.title)).slice(0, 8)
+      ? visibleMostRead(featured.data.feed.mostread?.articles ?? [], trendingLang, safeFeed, 8)
       : [];
 
   return (
@@ -226,7 +228,7 @@ export default function Search() {
                       <li key={p.title} className="border-b border-line">
                         <button
                           type="button"
-                          className="row-open w-full items-center !py-3.5"
+                          className="row-open w-full !items-center !py-3.5"
                           onClick={() => open({ lang: trendingLang, title: a.title })}
                         >
                           <span className="w-7 flex-none text-center font-display text-2xl text-muted tnum">{i + 1}</span>
