@@ -92,7 +92,7 @@ bun run build    # sitemap + typecheck + production build
 bun run lint
 ```
 
-React 19, Vite 8, Tailwind 4, React Router 8, i18next, Leaflet. No backend: everything comes from Wikipedia's public APIs and `localStorage`.
+React 19, Vite 8, Tailwind 4, React Router 8, i18next, Leaflet, served by a small Cloudflare Worker. No accounts: articles come from Wikipedia's public APIs, and your saves, streak and taste live in `localStorage` (back them up from Options, then Your data). The Worker only keeps anonymous aggregate counters in D1 (which articles are popular, how Today's Five scores are distributed): no identifiers and nothing per person. Daily reminders are a calendar file you add yourself, so nothing about you is stored.
 
 ### Layout
 

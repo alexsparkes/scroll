@@ -18,10 +18,10 @@ Curious people killing time on a phone (commute, sofa, bed, queue) who would rat
 - More: language, appearance, about, attribution.
 
 ## Constraints and facts to preserve
-- No accounts, no backend. All data from public Wikimedia APIs (CORS, `origin=*`); saved list and settings live in localStorage only.
+- No accounts. Articles come from public Wikimedia APIs; saved list, streak, taste and settings live in localStorage only, with an exportable backup file. The Worker keeps only anonymous aggregate counters in D1 (popularity, daily score distribution), never per-person data. Anything that would store something per person (push subscriptions, accounts) needs an explicit opt-in and a documented one-tap delete first.
 - Wikipedia content is CC BY-SA: attribution must stay visible in the app, and every article links back to its Wikipedia source.
 - Languages: en, es, fr, de, pt, it, ja. UI language equals the Wikipedia edition the content comes from; fall back to English only where an edition lacks the data.
-- Name, wordmark, repo (github.com/alexsparkes/scroll), author credit (Alex Sparkes, alexspark.es), MIT license, Umami analytics script stay.
+- Name, wordmark, repo (github.com/alexsparkes/scroll), author credit (Alex Sparkes, alexspark.es), MIT license stay.
 - Hosted on Vercel as a SPA (all routes rewrite to index.html).
 
 ## Brand and tone

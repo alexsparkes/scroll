@@ -14,6 +14,8 @@
     "dev": "vite",
     "build": "bun scripts/generate-sitemap.js && tsc -b && vite build",
     "lint": "eslint .",
+    "test": "bun test tests",
+    "check": "tsc -b && eslint . && bun test tests",
     "preview": "vite preview",
     "sitemap": "bun scripts/generate-sitemap.js",
     "index": "bun scripts/build-fascination-index.mjs",
