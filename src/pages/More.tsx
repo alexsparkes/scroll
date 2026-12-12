@@ -3,6 +3,7 @@ import { Link } from "react-router";
 import { useTranslation } from "react-i18next";
 import {
   BookOpen,
+  CalendarPlus,
   Check,
   ChevronRight,
   Compass,
@@ -11,7 +12,11 @@ import {
   Globe,
   Info,
   Palette,
+  Upload,
 } from "lucide-react";
+import { downloadReminder } from "../lib/reminder";
+import { dailyLink } from "../lib/links";
+import { applyBackup, consumeRestoredFlag, downloadBackup, parseBackup, type ParsedBackup } from "../lib/backup";
 import { LANGUAGES } from "../lib/wiki";
 import { switchLanguage } from "../i18n";
 import { useLang } from "../lib/useLang";
@@ -51,6 +56,9 @@ export default function More() {
   const toast = useToast();
   const canInstall = useCanInstall();
   const [confirming, setConfirming] = useState<"saved" | "all" | null>(null);
+  const [pendingBackup, setPendingBackup] = useState<Extract<ParsedBackup, { ok: true }> | null>(null);
+  const backupInput = useRef<HTMLInputElement>(null);
+  const [reminderTime, setReminderTime] = useState("09:00");
   const [active, setActive] = useState<SectionId>("opt-reading");
   const navRef = useRef<HTMLElement>(null);
   const lockedRef = useRef(false);
@@ -127,6 +135,38 @@ export default function More() {
     if (!el) return;
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     el.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
+  };
+
+  // After a restore the page reloads (the stores are module-level); say it worked once it is back.
+  useEffect(() => {
+    if (consumeRestoredFlag()) toast.show(t("more.backupRestored"));
+  }, [t, toast]);
+
+  const pickBackup = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = ""; // allow picking the same file again
+    if (!file) return;
+    let parsed: ParsedBackup = { ok: false };
+    try {
+      if (file.size <= 8 * 1024 * 1024) parsed = parseBackup(await file.text());
+    } catch {
+      /* unreadable file: handled as invalid below */
+    }
+    if (!parsed.ok) {
+      toast.show(t("more.backupInvalid"));
+      return;
+    }
+    setPendingBackup(parsed);
+  };
+
+  const restoreBackup = () => {
+    if (!pendingBackup) return;
+    if (!applyBackup(pendingBackup.backup)) {
+      setPendingBackup(null);
+      toast.show(t("more.backupFailed"));
+      return;
+    }
+    window.location.reload();
   };
 
   const clearEverything = async () => {
@@ -253,6 +293,41 @@ export default function More() {
             </Link>
 
             <div className="mt-8">
+              <h3 id="reminder-h" className="mb-3 text-sm font-bold tracking-wide text-muted">
+                {t("more.reminder")}
+              </h3>
+              <div className="setting-row">
+                <p className="min-w-0 text-sm text-muted">{t("more.reminderHint")}</p>
+                <div className="flex flex-none flex-wrap items-center gap-3">
+                  <label className="flex items-center gap-2 text-sm font-semibold">
+                    {t("more.reminderTime")}
+                    <input
+                      type="time"
+                      value={reminderTime}
+                      onChange={(e) => setReminderTime(e.target.value)}
+                      className="min-h-11 rounded-xl border border-line bg-surface px-3 text-base text-ink"
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={() => {
+                      downloadReminder({
+                        time: reminderTime,
+                        title: t("daily.title"),
+                        description: t("more.reminderEvent"),
+                        url: dailyLink(),
+                      });
+                      toast.show(t("more.reminderSaved"));
+                    }}
+                  >
+                    <CalendarPlus size={16} aria-hidden="true" /> {t("more.reminderAdd")}
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div className="mt-8">
               <h3 id="safety-h" className="mb-3 text-sm font-bold tracking-wide text-muted">
                 {t("more.safety")}
               </h3>
@@ -306,6 +381,48 @@ export default function More() {
                 </button>
               </div>
             )}
+            <div className="mb-8 border-b border-line pb-8">
+              <h3 className="font-semibold">{t("more.backup")}</h3>
+              <p className="mt-1 mb-4 max-w-[56ch] text-sm text-muted">{t("more.backupHint")}</p>
+              {pendingBackup ? (
+                <div className="flex flex-wrap items-center gap-3">
+                  <p className="mr-2 max-w-[48ch] font-semibold">
+                    {t("more.backupConfirm", { count: pendingBackup.summary.saved })}
+                  </p>
+                  <button type="button" className="btn btn-primary" onClick={restoreBackup}>
+                    {t("more.backupRestore")}
+                  </button>
+                  <button type="button" className="btn" onClick={() => setPendingBackup(null)}>
+                    {t("more.backupCancel")}
+                  </button>
+                </div>
+              ) : (
+                <div className="flex flex-wrap gap-3">
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={() => {
+                      downloadBackup();
+                      toast.show(t("more.backupExported"));
+                    }}
+                  >
+                    <Download size={16} aria-hidden="true" /> {t("more.backupExport")}
+                  </button>
+                  <button type="button" className="btn" onClick={() => backupInput.current?.click()}>
+                    <Upload size={16} aria-hidden="true" /> {t("more.backupImport")}
+                  </button>
+                  <input
+                    ref={backupInput}
+                    type="file"
+                    accept="application/json,.json"
+                    className="sr-only"
+                    tabIndex={-1}
+                    aria-hidden="true"
+                    onChange={(e) => void pickBackup(e)}
+                  />
+                </div>
+              )}
+            </div>
             {confirming === "saved" ? (
               <div className="flex flex-wrap items-center gap-3">
                 <p className="mr-2 font-semibold">{t("more.clearConfirm", { count: saved.length })}</p>

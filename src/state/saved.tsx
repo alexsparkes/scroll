@@ -30,6 +30,7 @@ const KEY = "scroll.saved.v2";
 const LEGACY_KEY = "savedArticles";
 const LISTS_KEY = "scroll.lists.v1";
 const MAX_SAVED = 1000;
+const MAX_LISTS = 100;
 
 type LegacySaved = {
   title?: string;
@@ -50,10 +51,11 @@ function migrate(): SavedArticle[] {
       id: articleId("en", a.title!),
       lang: "en",
       title: a.title!,
-      extract: (a.extract ?? "").slice(0, 600),
-      image: a.thumbnail
-        ? { src: a.thumbnail.source, width: a.thumbnail.width, height: a.thumbnail.height }
-        : undefined,
+      extract: typeof a.extract === "string" ? a.extract.slice(0, 600) : "",
+      image:
+        a.thumbnail && typeof a.thumbnail.source === "string"
+          ? { src: a.thumbnail.source, width: a.thumbnail.width, height: a.thumbnail.height }
+          : undefined,
       savedAt: now - i,
       read: !!a.read,
     }));
@@ -67,7 +69,24 @@ function load(): SavedArticle[] {
   if (Array.isArray(stored)) {
     return (stored as SavedArticle[])
       .filter((a) => a && typeof a === "object" && typeof a.title === "string" && isLang(a.lang))
-      .slice(0, MAX_SAVED);
+      .slice(0, MAX_SAVED)
+      .map((a) => {
+        // Older or hand-edited data can lack fields the UI assumes are strings; never let that crash a screen.
+        const img = a.image as Partial<WikiImage> | undefined;
+        const image =
+          img && typeof img.src === "string" && Number.isFinite(img.width) && Number.isFinite(img.height)
+            ? (img as WikiImage)
+            : undefined;
+        return {
+          ...a,
+          id: typeof a.id === "string" && a.id ? a.id : articleId(a.lang, a.title),
+          extract: typeof a.extract === "string" ? a.extract : "",
+          savedAt: Number.isFinite(a.savedAt) ? a.savedAt : 0,
+          read: a.read === true,
+          list: typeof a.list === "string" && a.list.trim() ? a.list.trim().slice(0, 40) : undefined,
+          image,
+        };
+      });
   }
   return migrate();
 }
@@ -75,7 +94,10 @@ function load(): SavedArticle[] {
 function loadLists(): string[] {
   const raw = storage.get<unknown>(LISTS_KEY, []);
   if (!Array.isArray(raw)) return [];
-  return raw.filter((x): x is string => typeof x === "string" && x.trim().length > 0).map((x) => x.trim().slice(0, 40));
+  const names = raw
+    .filter((x): x is string => typeof x === "string" && x.trim().length > 0)
+    .map((x) => x.trim().slice(0, 40));
+  return [...new Set(names)].slice(0, MAX_LISTS);
 }
 
 interface SavedContextValue {
@@ -128,6 +150,12 @@ export function SavedProvider({ children }: { children: ReactNode }) {
   const toggleSave = useCallback(
     (article: Article) => {
       const exists = idsRef.current.has(article.id);
+      // Update the lookup right away (the effect below only runs after the next render), so a second
+      // toggle in the same tick sees the first one instead of double-saving or double-toasting.
+      const nextIds = new Set(idsRef.current);
+      if (exists) nextIds.delete(article.id);
+      else nextIds.add(article.id);
+      idsRef.current = nextIds;
       setSaved((prev) =>
         commit(
           exists
@@ -202,7 +230,7 @@ export function SavedProvider({ children }: { children: ReactNode }) {
     const n = name.trim().slice(0, 40);
     if (!n) return;
     setExtraLists((prev) => {
-      const next = prev.includes(n) ? prev : [...prev, n];
+      const next = prev.includes(n) || prev.length >= MAX_LISTS ? prev : [...prev, n];
       storage.set(LISTS_KEY, next);
       return next;
     });
