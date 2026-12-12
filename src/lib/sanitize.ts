@@ -186,6 +186,9 @@ export function prepareArticleHtml(raw: string): string {
     ALLOWED_ATTR,
     ALLOW_DATA_ATTR: false,
     ALLOWED_URI_REGEXP: /^(?:https:\/\/|http:\/\/|#)/i,
+    // `data-wiki` holds an article title, not a URL. DOMPurify checks every other attribute's value against
+    // ALLOWED_URI_REGEXP, so without this it silently strips the title and every internal link goes dead.
+    ADD_URI_SAFE_ATTR: ["data-wiki"],
   });
 }
 
