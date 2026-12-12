@@ -10,7 +10,7 @@ import {
 } from "react";
 import type { Article } from "../lib/wiki";
 import { fetchMixedBatch } from "../lib/discovery";
-import { pickCuratedGems } from "../lib/fascination";
+import { loadFascinationIndex, pickCuratedGems } from "../lib/fascination";
 import { fetchCrowdFavorites } from "../lib/pulse";
 import { useProfile } from "./profile";
 import { useLang } from "../lib/useLang";
@@ -54,6 +54,8 @@ export function FeedProvider({ children }: { children: ReactNode }) {
   const inflight = useRef(false);
   const generation = useRef(0);
   const batchNum = useRef(0);
+  /** Curated gems are handed out once per feed, even if the first live batch fails and is retried. */
+  const instantServed = useRef(false);
   const seen = useRef(new Set<string>());
   const controller = useRef<AbortController | null>(null);
   const langRef = useRef(lang);
@@ -68,12 +70,17 @@ export function FeedProvider({ children }: { children: ReactNode }) {
     const gen = generation.current;
     const ctrl = new AbortController();
     controller.current = ctrl;
-    const timeout = window.setTimeout(() => ctrl.abort(), 12000);
+    let timeout = window.setTimeout(() => ctrl.abort(), 12000);
     try {
       const isFirst = batchNum.current === 0;
       // Fast-path cold start: serve curated Fascination Index gems immediately (<200ms)
       // while live Wikipedia + Crowd Pulse hydrate in parallel right behind them.
-      if (isFirst) {
+      if (!instantServed.current) {
+        // Read the profile only after an await: on the very first feed the profile was committed in
+        // the same render pass, and `latest` is refreshed by an effect that runs after ours.
+        await loadFascinationIndex(langRef.current);
+        if (gen !== generation.current) return;
+        instantServed.current = true;
         const instant = await pickCuratedGems(langRef.current, latest.current, seen.current, 6);
         if (gen !== generation.current) return;
         const freshInstant = instant.filter((a) => !seen.current.has(a.id));
@@ -83,6 +90,9 @@ export function FeedProvider({ children }: { children: ReactNode }) {
           setFailed(false);
         }
       }
+      // With plates already on screen a slow live fetch should give up (and offer Retry) sooner.
+      window.clearTimeout(timeout);
+      timeout = window.setTimeout(() => ctrl.abort(), seen.current.size > 0 ? 7000 : 12000);
 
       for (let attempt = 0; attempt < 3; attempt++) {
         const [mixed, crowd, curated] = await Promise.all([
@@ -101,8 +111,12 @@ export function FeedProvider({ children }: { children: ReactNode }) {
           return;
         }
       }
+      // Three rounds produced nothing new: surface it instead of spinning silently.
+      if (gen === generation.current) setFailed(true);
     } catch {
-      if (gen === generation.current && seen.current.size === 0) setFailed(true);
+      // The live batch failed (offline, slow, aborted). With nothing on screen PlateFeed shows the
+      // full error; with gems on screen it shows the same message at the end of the runway.
+      if (gen === generation.current) setFailed(true);
     } finally {
       window.clearTimeout(timeout);
       if (gen === generation.current) {
@@ -150,6 +164,7 @@ export function FeedProvider({ children }: { children: ReactNode }) {
   const refresh = useCallback(() => {
     generation.current++;
     batchNum.current = 0;
+    instantServed.current = false;
     controller.current?.abort();
     inflight.current = false;
     seen.current = new Set();

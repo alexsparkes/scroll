@@ -91,6 +91,8 @@ export function PlateFeed({
   const [listening, setListening] = useState(false);
   const [hintOriginallyUnseen] = useState(() => !storage.getString(HINT_KEY));
   const showHint = !!hint && activeIndex === 0 && hintOriginallyUnseen;
+  // Touch screens are taught the swipe; mouse and keyboard users are told the keys instead.
+  const [coarsePointer] = useState(() => window.matchMedia("(pointer: coarse)").matches);
 
   const answers = externalAnswers ?? localAnswers;
   const quizStreak = externalStreak ?? localStreak;
@@ -213,7 +215,8 @@ export function PlateFeed({
   const preloaded = useRef(new Set<string>());
   useEffect(() => {
     if (saveDataEnabled()) return;
-    for (let i = activeIndex + 1; i <= activeIndex + 4; i++) {
+    // From the current plate itself: on first paint plate 0 is otherwise a flat tone until its image lands.
+    for (let i = activeIndex; i <= activeIndex + 4; i++) {
       const e = entries[i];
       const src = e && (e.kind === "article" || e.kind === "hero") ? e.article.image?.src : undefined;
       if (src && !preloaded.current.has(src)) {
@@ -560,8 +563,8 @@ export function PlateFeed({
 
       {showHint && (
         <div className="swipe-hint" aria-hidden="true">
-          <ChevronUp size={18} />
-          {t("feed.hint")}
+          {coarsePointer && <ChevronUp size={18} />}
+          {coarsePointer ? t("feed.hint") : t("feed.shortcuts")}
         </div>
       )}
     </div>

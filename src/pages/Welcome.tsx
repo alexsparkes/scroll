@@ -7,6 +7,8 @@ import { useTopicImages } from "../lib/useTopicImages";
 import { toneFor } from "../lib/tone";
 import type { PairChoice } from "../lib/profile";
 import { useProfile } from "../state/profile";
+import { useLang } from "../lib/useLang";
+import { loadFascinationIndex, warmFirstGems } from "../lib/fascination";
 import { TasteInvite } from "../components/TasteInvite";
 
 const MIN_PICKS = 3;
@@ -14,6 +16,7 @@ const MIN_PICKS = 3;
 export default function Welcome() {
   const { t } = useTranslation();
   const { completeQuiz, skipQuiz, profile } = useProfile();
+  const lang = useLang();
   const returning = profile.picks.length > 0;
   const [step, setStep] = useState(0); // 0 = topics, 1..n = adaptive pairs
   const [picks, setPicks] = useState<TopicId[]>(profile.picks);
@@ -32,6 +35,16 @@ export default function Welcome() {
       .catch(() => {});
     return () => ctrl.abort();
   }, [pairs]);
+
+  // Nothing else happens while the visitor chooses, so use the time: fetch the curated index and
+  // preload the first plate's photographs, steered by their picks once they have made three.
+  useEffect(() => {
+    void loadFascinationIndex(lang);
+  }, [lang]);
+  useEffect(() => {
+    const timer = window.setTimeout(() => void warmFirstGems(lang, picks.length >= MIN_PICKS ? picks : []), 500);
+    return () => window.clearTimeout(timer);
+  }, [lang, picks]);
 
   const left = Math.max(0, MIN_PICKS - picks.length);
   const pair = step > 0 ? pairs[step - 1] ?? null : null;
@@ -63,7 +76,8 @@ export default function Welcome() {
   const tiles = useMemo(() => TOPICS, []);
 
   return (
-    <div className="welcome">
+    // overflow-y: visible so the footer's `sticky` pins to the viewport (the page scrolls, not .welcome).
+    <div className="welcome" style={{ overflowY: "visible" }}>
       <div className="welcome-inner">
         <TasteInvite />
         <header className="welcome-head">
@@ -75,9 +89,17 @@ export default function Welcome() {
             ) : (
               <span />
             )}
-            <button type="button" className="btn" onClick={step === 0 ? skipQuiz : () => finish(choices)}>
-              {step === 0 ? (returning ? t("welcome.keep") : t("welcome.skip")) : t("welcome.skipRest")}
-            </button>
+            {step > 0 ? (
+              <button type="button" className="btn" onClick={() => finish(choices)}>
+                {t("welcome.skipRest")}
+              </button>
+            ) : returning ? (
+              <button type="button" className="btn" onClick={skipQuiz}>
+                {t("welcome.keep")}
+              </button>
+            ) : (
+              <span />
+            )}
           </div>
           <h1 className="page-title mt-8">{pair ? t("welcome.pairsTitle") : t("welcome.title")}</h1>
           <p className="mt-3 max-w-[48ch] text-lg text-muted">
@@ -121,15 +143,28 @@ export default function Welcome() {
                 );
               })}
             </ul>
-            <div className="welcome-foot">
-              <button
-                type="button"
-                className="btn btn-primary w-full sm:w-auto sm:min-w-56"
-                disabled={left > 0}
-                onClick={startPairs}
-              >
-                {left > 0 ? t("welcome.pickMore", { count: left }) : t("welcome.continue")}
-              </button>
+            <div className="welcome-foot flex-col items-center gap-2 sm:flex-row sm:justify-center sm:gap-3">
+              {left > 0 ? (
+                <>
+                  <button type="button" className="btn btn-primary w-full sm:w-auto sm:min-w-56" disabled>
+                    {t("welcome.pickMore", { count: left })}
+                  </button>
+                  {!returning && (
+                    <button type="button" className="btn w-full sm:w-auto" onClick={skipQuiz}>
+                      {t("welcome.skip")}
+                    </button>
+                  )}
+                </>
+              ) : (
+                <>
+                  <button type="button" className="btn btn-primary w-full sm:w-auto sm:min-w-56" onClick={() => finish([])}>
+                    {t("welcome.finish")}
+                  </button>
+                  <button type="button" className="btn w-full sm:w-auto" onClick={startPairs}>
+                    {t("welcome.fineTune")}
+                  </button>
+                </>
+              )}
             </div>
           </>
         ) : (

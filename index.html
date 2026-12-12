@@ -45,9 +45,29 @@
 
     <!-- Resolve the theme before first paint so there is no flash (externalized for strict CSP). -->
     <script src="/theme-init.js"></script>
+
+    <!-- First paint before the JS bundle: the wordmark on the page background. React replaces it on render.
+         Colours mirror --bg / --ink in index.css (used once that has loaded); style-src allows inline. -->
+    <style>
+      .boot {
+        display: grid;
+        place-items: center;
+        min-height: 100dvh;
+        background: var(--bg, #16130f);
+        color: var(--ink, #f2ece1);
+        font-family: var(--font-display, "Instrument Serif", "Iowan Old Style", "Palatino Linotype", serif);
+        font-size: 3rem;
+        line-height: 1;
+        letter-spacing: -0.01em;
+      }
+      html[data-theme="light"] .boot {
+        background: var(--bg, #f4efe4);
+        color: var(--ink, #231f17);
+      }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root"><div class="boot" aria-hidden="true">Scroll</div></div>
     <noscript>Scroll needs JavaScript to show Wikipedia’s articles.</noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
