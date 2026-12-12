@@ -8,7 +8,8 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import type { Article } from "../lib/wiki";
+import { fetchSummary, type Article } from "../lib/wiki";
+import { parseTarget, type ReaderTarget } from "./reader";
 import { fetchMixedBatch } from "../lib/discovery";
 import { loadFascinationIndex, pickCuratedGems } from "../lib/fascination";
 import { fetchCrowdFavorites } from "../lib/pulse";
@@ -39,6 +40,13 @@ interface FeedContextValue {
 
 const FeedContext = createContext<FeedContextValue | null>(null);
 
+/** The article a shared link (?read= or ?a=) points at, when this page load started on the home feed. */
+function sharedTarget(): ReaderTarget | null {
+  if (typeof window === "undefined" || window.location.pathname !== "/") return null;
+  const sp = new URLSearchParams(window.location.search);
+  return parseTarget(sp.get("read")) ?? parseTarget(sp.get("a"));
+}
+
 export function FeedProvider({ children }: { children: ReactNode }) {
   const lang = useLang();
   const { latest, profile } = useProfile();
@@ -56,6 +64,8 @@ export function FeedProvider({ children }: { children: ReactNode }) {
   const batchNum = useRef(0);
   /** Curated gems are handed out once per feed, even if the first live batch fails and is retried. */
   const instantServed = useRef(false);
+  /** Consumed once: the feed behind a shared link opens on the shared article, not a random one. */
+  const shared = useRef<ReaderTarget | null>(sharedTarget());
   const seen = useRef(new Set<string>());
   const controller = useRef<AbortController | null>(null);
   const langRef = useRef(lang);
@@ -76,11 +86,26 @@ export function FeedProvider({ children }: { children: ReactNode }) {
       // Fast-path cold start: serve curated Fascination Index gems immediately (<200ms)
       // while live Wikipedia + Crowd Pulse hydrate in parallel right behind them.
       if (!instantServed.current) {
+        // A shared link: put that article first so the plate behind the reader is the one that was shared.
+        const target = shared.current;
+        shared.current = null;
+        const sharedArticle = target
+          ? Promise.race([
+              fetchSummary(target.lang, target.title, ctrl.signal).then((s) => s.article, () => null),
+              new Promise<null>((r) => window.setTimeout(() => r(null), 2500)),
+            ])
+          : Promise.resolve(null);
         // Read the profile only after an await: on the very first feed the profile was committed in
         // the same render pass, and `latest` is refreshed by an effect that runs after ours.
         await loadFascinationIndex(langRef.current);
+        const first = await sharedArticle;
         if (gen !== generation.current) return;
         instantServed.current = true;
+        if (first) {
+          seen.current.add(first.id);
+          setItems((prev) => [first, ...prev]);
+          setFailed(false);
+        }
         const instant = await pickCuratedGems(langRef.current, latest.current, seen.current, 6);
         if (gen !== generation.current) return;
         const freshInstant = instant.filter((a) => !seen.current.has(a.id));

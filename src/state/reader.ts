@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { isAllowedArticleTitle, isLang, type LangCode } from "../lib/wiki";
 
@@ -14,7 +14,7 @@ const PARAM = "read";
  * button closes it, links to it can be shared and the feed underneath is
  * never touched.
  */
-function parseTarget(raw: string | null): ReaderTarget | null {
+export function parseTarget(raw: string | null): ReaderTarget | null {
   if (!raw) return null;
   const i = raw.indexOf(":");
   if (i < 1) return null;
@@ -65,51 +65,27 @@ export function useReader() {
 }
 
 const FEED_PARAM = "a";
-let landed = false;
 
 /**
  * Keeps the address bar on the article you are looking at (`?a=en:Title`), like a short-video
  * app, so copying the URL always shares what is on screen. It replaces the entry rather than
- * pushing, so Back still leaves the feed in one step. A link that arrives with `?a=` opens
- * that article in the reader, so what is shared is what the other person sees.
+ * pushing, so Back still leaves the feed in one step. A link that arrives with `?a=` (or `?read=`)
+ * makes the feed itself start on that article (see FeedProvider), so what is shared is what the
+ * other person sees, with or without the reader open.
  */
 export function useFeedUrl(article: { lang: string; title: string } | undefined, readerOpen: boolean) {
   const [, setParams] = useSearchParams();
-  const suppress = useRef(false);
-
-  useEffect(() => {
-    if (landed) return;
-    landed = true;
-    const sp = new URLSearchParams(window.location.search);
-    const ref = sp.get(FEED_PARAM);
-    if (!ref || sp.get(PARAM) || !parseTarget(ref)) return;
-    suppress.current = true;
-    setParams(
-      (prev) => {
-        const next = new URLSearchParams(prev);
-        next.delete(FEED_PARAM);
-        next.set(PARAM, ref);
-        return next;
-      },
-      { replace: true }
-    );
-  }, [setParams]);
 
   const ref = article ? `${article.lang}:${article.title}` : null;
   useEffect(() => {
-    if (suppress.current) {
-      if (readerOpen) suppress.current = false;
-      return;
-    }
     if (readerOpen) return;
-    const have = new URLSearchParams(window.location.search).get(FEED_PARAM);
-    if ((have ?? null) === ref) return;
-    if (ref && !parseTarget(ref)) return;
+    // Nothing to mirror (a quiz plate, or the feed is still loading): leave the address as it is.
+    if (!ref || !parseTarget(ref)) return;
+    if (new URLSearchParams(window.location.search).get(FEED_PARAM) === ref) return;
     setParams(
       (prev) => {
         const next = new URLSearchParams(prev);
-        if (ref) next.set(FEED_PARAM, ref);
-        else next.delete(FEED_PARAM);
+        next.set(FEED_PARAM, ref);
         return next;
       },
       { replace: true }
