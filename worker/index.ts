@@ -46,8 +46,31 @@ export interface Env {
 const LANGS = new Set(["en", "es", "fr", "de", "pt", "it", "ja"]);
 const NON_ARTICLE_NS =
   /^(Main_Page|Special|Spécial|Especial|Spezial|特別|Wikipedia|Wikipédia|ウィキペディア|Portal|File|Image|Help|Category|Template|Talk|User|Draft|Module):/i;
+// Link-preview fetchers only. Googlebot/Bingbot are deliberately absent so search engines keep getting the SPA.
+// `Pinterest` is scoped to the crawler UA (`Pinterest/0.x`, `Pinterestbot`) because Pinterest's in-app browser
+// UA also contains "Pinterest". `Line/` is omitted: LINE's previews arrive as `facebookexternalhit;line-poker`
+// (already matched) while LINE's in-app browser UA contains `Line/`, and those users need the real SPA.
 const CRAWLER_UA =
-  /(Twitterbot|facebookexternalhit|Facebot|WhatsApp|Discordbot|Slackbot|LinkedInBot|TelegramBot|Applebot|iMessage|Pinterest|Embedly|Quora Link Preview|Redditbot|Bluesky)/i;
+  /(Twitterbot|facebookexternalhit|Facebot|WhatsApp|Discordbot|Slackbot|LinkedInBot|TelegramBot|Applebot|iMessage|Pinterestbot|Pinterest\/0|Embedly|Quora Link Preview|Redditbot|Bluesky|Mastodon|Signal|SkypeUriPreview|Microsoft Teams|Viber|Synapse|Google-PageRenderer|GoogleChat|Iframely|Tumblr|Flipboard)/i;
+
+/** og:locale per supported language (keys mirror LANGS). */
+const OG_LOCALES: Record<string, string> = {
+  en: "en_US",
+  es: "es_ES",
+  fr: "fr_FR",
+  de: "de_DE",
+  pt: "pt_PT",
+  it: "it_IT",
+  ja: "ja_JP",
+};
+const RASTER_EXT = /\.(?:jpe?g|png|webp|gif)$/i;
+const WIKI_THUMB_STEPS = [250, 330, 500, 960, 1280];
+const SUMMARY_TIMEOUT_MS = 2500;
+const DEFAULT_TITLE = "Scroll — Wikipedia, one screen at a time";
+const DEFAULT_DESC = "Swipe through the world’s knowledge, save what catches your eye, read without leaving.";
+// public/scroll-og.png is 1200x630.
+const DEFAULT_IMG_W = 1200;
+const DEFAULT_IMG_H = 630;
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 const WEIGHTS: Record<string, number> = {
@@ -110,49 +133,202 @@ function parseRef(raw: string | null): { lang: string; title: string } | null {
   return { lang, title };
 }
 
-async function fetchWikiSummary(lang: string, title: string) {
+interface WikiImage {
+  src: string;
+  width: number;
+  height: number;
+}
+
+interface WikiSummary {
+  title: string;
+  description: string;
+  lang: string;
+  image: WikiImage | null;
+}
+
+/**
+ * Pick a share image from a REST summary: the thumbnail rewritten to a social-sized Wikimedia bucket
+ * (never `originalimage`, which can be multi-MB, a portrait crop or a non-raster format). Query strings
+ * and fragments are dropped, only https Wikimedia hosts and raster extensions are accepted.
+ */
+function pickSummaryImage(data: {
+  thumbnail?: { source?: string; width?: number; height?: number };
+  originalimage?: { width?: number; height?: number };
+}): WikiImage | null {
+  const thumb = data.thumbnail;
+  if (!thumb?.source) return null;
+  let u: URL;
+  try {
+    u = new URL(thumb.source);
+  } catch {
+    return null;
+  }
+  if (u.protocol !== "https:" || !/^(?:upload|thumb)\.wikimedia\.org$/.test(u.hostname)) return null;
+  u.search = "";
+  u.hash = "";
+  if (!RASTER_EXT.test(u.pathname)) return null;
+
+  const tw = thumb.width ?? 0;
+  const th = thumb.height ?? 0;
+  const ow = data.originalimage?.width ?? 0;
+  const oh = data.originalimage?.height ?? 0;
+  const [rw, rh] = ow > 0 && oh > 0 ? [ow, oh] : [tw, th];
+  if (!(rw > 0 && rh > 0)) return null;
+
+  // Largest standard bucket <= min(1280, original width); PNG/GIF capped at 960 to keep file sizes down.
+  const cap = Math.min(/\.(?:png|gif)$/i.test(u.pathname) ? 960 : 1280, ow > 0 ? ow : 0);
+  const bucket = WIKI_THUMB_STEPS.filter((s) => s <= cap).pop();
+  const rewritten = bucket ? u.pathname.replace(/(\d+)px-([^/]*)$/, `${bucket}px-$2`) : u.pathname;
+  if (bucket && rewritten !== u.pathname && /\/thumb\//.test(u.pathname)) {
+    u.pathname = rewritten;
+    return { src: u.toString(), width: bucket, height: Math.max(1, Math.round((bucket * rh) / rw)) };
+  }
+  if (tw > 0 && th > 0) return { src: u.toString(), width: tw, height: th };
+  return null;
+}
+
+/** ~200 chars of the extract, cut on a sentence (else word) boundary with an ellipsis when truncated. */
+function previewText(extract: string | undefined, description: string | undefined): string {
+  const MAX = 200;
+  const text = (extract ?? "").replace(/\s+/g, " ").trim();
+  if (!text) return (description ?? "").replace(/\s+/g, " ").trim().slice(0, MAX);
+  if (text.length <= MAX) return text;
+  const head = text.slice(0, MAX);
+  let end = -1;
+  for (const m of head.matchAll(/[.!?。！？](?=\s|$)/g)) end = m.index!;
+  if (end >= 80) return head.slice(0, end + 1);
+  const sp = head.lastIndexOf(" ");
+  let cut = sp >= 80 ? head.slice(0, sp) : head.slice(0, MAX - 1);
+  if (/[\uD800-\uDBFF]$/.test(cut)) cut = cut.slice(0, -1);
+  return `${cut.replace(/[\s,;:–—-]+$/, "")}…`;
+}
+
+/** Returns null on ANY failure (network, timeout, non-200, non-article) so callers never cache a degraded card. */
+async function fetchWikiSummary(lang: string, title: string): Promise<WikiSummary | null> {
   try {
     const slug = encodeURIComponent(title.replace(/ /g, "_"));
     const res = await fetch(`https://${lang}.wikipedia.org/api/rest_v1/page/summary/${slug}?redirect=true`, {
       headers: { Accept: "application/json", "User-Agent": UA },
+      signal: AbortSignal.timeout(SUMMARY_TIMEOUT_MS),
     });
     if (!res.ok) return null;
     const data = (await res.json()) as {
       title?: string;
       description?: string;
       extract?: string;
-      thumbnail?: { source?: string; width?: number };
-      originalimage?: { source?: string; width?: number };
+      thumbnail?: { source?: string; width?: number; height?: number };
+      originalimage?: { source?: string; width?: number; height?: number };
       namespace?: { id?: number };
     };
     if (data.namespace && data.namespace.id !== 0) return null;
-    const isWikiHost = (u?: string) => !!u && /^https:\/\/(?:upload|thumb)\.wikimedia\.org\//.test(u);
-    let img = DEFAULT_IMG;
-    if (isWikiHost(data.originalimage?.source) && (data.originalimage?.width ?? 0) <= 1280) {
-      img = data.originalimage!.source!;
-    } else if (isWikiHost(data.thumbnail?.source)) {
-      const target = (data.originalimage?.width ?? 960) >= 960 ? 960 : 500;
-      img = data.thumbnail!.source!.replace(/\/(\d+)px-/, `/${target}px-`);
-    }
-    const desc = (data.description || data.extract || "Read on Scroll — Wikipedia, one screen at a time.").slice(0, 200);
-    return { title: data.title || title, description: desc, image: img };
+    return {
+      title: data.title || title,
+      description: previewText(data.extract, data.description) || DEFAULT_DESC,
+      lang,
+      image: pickSummaryImage(data),
+    };
   } catch {
     return null;
   }
 }
 
-async function handleOg(url: URL, ctx: ExecutionContext): Promise<Response> {
-  const cache = edgeCache();
-  const cacheKey = new Request(`https://og.scroll.internal${url.pathname}${url.search}`, { method: "GET" });
-  if (cache) {
-    const hit = await cache.match(cacheKey);
-    if (hit) return hit;
+const OG_TRAIL_MAX = 12;
+const OG_ITEMS_MAX = 30;
+const OG_TASTE_RE = /^scroll1\.[A-Za-z0-9_-]{1,500}$/;
+/** Stands in for the share URL inside cached card HTML, so the cache entry doesn't depend on it. */
+const OG_URL_TOKEN = "__OG_SHARE_URL__";
+
+/** `lang:Title|lang:Title|...` as the client writes it: at most `max` entries, invalid ones dropped, titles trimmed. */
+function parseRefList(raw: string | null, max: number): { lang: string; title: string }[] {
+  return (raw ?? "")
+    .slice(0, 4096)
+    .split("|", max)
+    .map((s) => parseRef(s))
+    .filter((x): x is { lang: string; title: string } => x !== null);
+}
+
+const refKey = (r: { lang: string; title: string }) => `${r.lang}:${r.title}`;
+
+/**
+ * Two normalised query strings for a card request. Junk params and malformed values never reach either one.
+ * - `key`: ONLY what changes the rendered card (this is the 24h edge-cache key). `/mix?taste=` and `/topic?t=`
+ *   don't affect the card at all, and `/saved` only uses the list name and the first item, so none of those
+ *   can be varied to mint cache entries.
+ * - `share`: what a real share link carries (full item list, taste code, ...), used for `og:url`.
+ */
+function ogQuery(url: URL, path: string): { key: string; share: string } {
+  const sp = url.searchParams;
+  const key = new URLSearchParams();
+  const share = new URLSearchParams();
+  const read = parseRef(sp.get("read"));
+  // A valid `read=` wins over every other param in the card, so those never belong in the key.
+  const forKey = (k: string, v: string) => {
+    if (!read) key.set(k, v);
+  };
+  const both = (k: string, v: string) => {
+    forKey(k, v);
+    share.set(k, v);
+  };
+  if (read) {
+    key.set("read", refKey(read));
+    share.set("read", refKey(read));
   }
+  if (path === "/page") {
+    const p = parseRef(sp.get("p"));
+    if (p) both("p", refKey(p));
+  } else if (path === "/trail") {
+    const stops = parseRefList(sp.get("p"), OG_TRAIL_MAX);
+    if (stops.length > 0) both("p", stops.map(refKey).join("|"));
+  } else if (path === "/saved") {
+    const list = sp.get("list")?.trim().slice(0, 40);
+    const items = parseRefList(sp.get("items"), OG_ITEMS_MAX);
+    if (list) {
+      both("list", list);
+      if (items.length > 0) forKey("items", refKey(items[0]));
+    }
+    if (items.length > 0) share.set("items", items.map(refKey).join("|"));
+  } else if (path === "/topic") {
+    const t = sp.get("t") ?? "";
+    if (TOPICS.some((x) => x.id === t)) share.set("t", t);
+  } else if (path === "/mix") {
+    const taste = sp.get("taste") ?? "";
+    if (OG_TASTE_RE.test(taste)) share.set("taste", taste);
+  }
+  const q = (p: URLSearchParams) => {
+    const s = p.toString();
+    return s ? `?${s}` : "";
+  };
+  return { key: q(key), share: q(share) };
+}
+
+async function handleOg(url: URL, ctx: ExecutionContext, method = "GET"): Promise<Response> {
+  const isHead = method === "HEAD";
+  const finish = (res: Response) =>
+    isHead ? new Response(null, { status: res.status, headers: res.headers }) : res;
 
   const path = url.pathname || "/";
-  let title = "Scroll — Wikipedia, one screen at a time";
-  let description = "Swipe through the world’s knowledge, save what catches your eye, read without leaving.";
-  let image = DEFAULT_IMG;
+  const { key: keyQuery, share: shareQuery } = ogQuery(url, path);
+  const shareUrl = `${SITE_URL}${path}${shareQuery}`;
+  // Cached HTML carries OG_URL_TOKEN instead of the share URL; fill it in per request.
+  const withShareUrl = (html: string) => html.replaceAll(OG_URL_TOKEN, () => esc(shareUrl));
+  const cache = edgeCache();
+  const cacheKey = new Request(`https://og.scroll.internal${path}${keyQuery}`, { method: "GET" });
+  if (cache) {
+    const hit = await cache.match(cacheKey);
+    if (hit) {
+      const headers = new Headers(hit.headers);
+      headers.delete("content-length");
+      return finish(new Response(withShareUrl(await hit.text()), { status: hit.status, headers }));
+    }
+  }
+
+  let title = DEFAULT_TITLE;
+  let description = DEFAULT_DESC;
+  let image: WikiImage = { src: DEFAULT_IMG, width: DEFAULT_IMG_W, height: DEFAULT_IMG_H };
+  let imageAlt = DEFAULT_TITLE;
+  let lang = "en";
+  // Set when an upstream summary fetch failed: the (default) card is served briefly and never cached.
+  let degraded = false;
 
   const readRef = parseRef(url.searchParams.get("read"));
   const pageRef = parseRef(url.searchParams.get("p"));
@@ -163,29 +339,43 @@ async function handleOg(url: URL, ctx: ExecutionContext): Promise<Response> {
     if (summary) {
       title = `${summary.title} — Scroll`;
       description = summary.description;
-      image = summary.image;
+      lang = summary.lang;
+      imageAlt = summary.title;
+      if (summary.image) image = summary.image;
+    } else {
+      degraded = true;
     }
   } else if (path === "/trail") {
-    const raw = (url.searchParams.get("p") ?? "").slice(0, 2048);
-    const stops = raw
-      .split("|", 12)
-      .map((s) => parseRef(s))
-      .filter((x): x is { lang: string; title: string } => x !== null);
+    const stops = parseRefList(url.searchParams.get("p"), OG_TRAIL_MAX);
     if (stops.length > 0) {
       title = `Rabbit hole: ${stops[0].title} → ${stops[stops.length - 1].title} — Scroll`;
       description = stops.map((s) => s.title).join(" → ").slice(0, 200);
       const firstSummary = await fetchWikiSummary(stops[0].lang, stops[0].title);
-      if (firstSummary) image = firstSummary.image;
+      if (firstSummary) {
+        if (firstSummary.image) {
+          image = firstSummary.image;
+          imageAlt = firstSummary.title;
+        }
+      } else {
+        degraded = true;
+      }
     }
   } else if (path === "/saved") {
     const name = url.searchParams.get("list")?.trim().slice(0, 40);
-    const firstItem = parseRef((url.searchParams.get("items") ?? "").split("|")[0] ?? null);
+    const firstItem = parseRefList(url.searchParams.get("items"), OG_ITEMS_MAX)[0];
     if (name) {
       title = `${name} — Scroll Collection`;
       description = "Swipe through a curated Wikipedia collection on Scroll.";
       if (firstItem) {
         const s = await fetchWikiSummary(firstItem.lang, firstItem.title);
-        if (s) image = s.image;
+        if (s) {
+          if (s.image) {
+            image = s.image;
+            imageAlt = s.title;
+          }
+        } else {
+          degraded = true;
+        }
       }
     }
   } else if (path === "/daily") {
@@ -193,39 +383,44 @@ async function handleOg(url: URL, ctx: ExecutionContext): Promise<Response> {
     description = "Five curated Wikipedia articles and a quick daily trivia recap. Play today’s edition.";
   }
 
-  const canonical = `${SITE_URL}${path}${url.search}`;
+  // Portrait/square crops look wrong in a large card; the small "summary" card frames them properly.
+  const card = image.width / image.height >= 1.3 ? "summary_large_image" : "summary";
+  const locale = OG_LOCALES[lang] ?? "en_US";
+  const canonical = OG_URL_TOKEN;
   const html = `<!doctype html>
-<html lang="en">
+<html lang="${esc(lang)}">
 <head>
   <meta charset="UTF-8" />
   <title>${esc(title)}</title>
   <meta name="description" content="${esc(description)}" />
   <meta property="og:site_name" content="Scroll" />
   <meta property="og:type" content="article" />
+  <meta property="og:locale" content="${esc(locale)}" />
   <meta property="og:title" content="${esc(title)}" />
   <meta property="og:description" content="${esc(description)}" />
-  <meta property="og:image" content="${esc(image)}" />
+  <meta property="og:image" content="${esc(image.src)}" />
+  <meta property="og:image:width" content="${image.width}" />
+  <meta property="og:image:height" content="${image.height}" />
+  <meta property="og:image:alt" content="${esc(imageAlt)}" />
   <meta property="og:url" content="${esc(canonical)}" />
-  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:card" content="${card}" />
   <meta name="twitter:title" content="${esc(title)}" />
   <meta name="twitter:description" content="${esc(description)}" />
-  <meta name="twitter:image" content="${esc(image)}" />
+  <meta name="twitter:image" content="${esc(image.src)}" />
+  <meta name="twitter:image:alt" content="${esc(imageAlt)}" />
 </head>
 <body>
   <p><a href="${esc(canonical)}">${esc(title)}</a></p>
 </body>
 </html>`;
 
-  const response = new Response(html, {
-    status: 200,
-    headers: {
-      "Content-Type": "text/html; charset=utf-8",
-      "Cache-Control": "public, max-age=3600, s-maxage=86400",
-      ...SECURITY_HEADERS,
-    },
-  });
-  if (cache) ctx.waitUntil(cache.put(cacheKey, response.clone()));
-  return response;
+  const headers = {
+    "Content-Type": "text/html; charset=utf-8",
+    "Cache-Control": degraded ? "public, max-age=60" : "public, max-age=3600, s-maxage=86400",
+    ...SECURITY_HEADERS,
+  };
+  if (cache && !degraded) ctx.waitUntil(cache.put(cacheKey, new Response(html, { status: 200, headers })));
+  return finish(new Response(withShareUrl(html), { status: 200, headers }));
 }
 
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -260,9 +455,17 @@ async function handleFeatured(url: URL, ctx: ExecutionContext): Promise<Response
     let feed = await fetchWikiFeatured(l, today).catch(() => null);
     const hasData = (f: Record<string, unknown> | null) =>
       !!f && (!!f.tfa || ((f.mostread as { articles?: unknown[] } | undefined)?.articles?.length ?? 0) > 0);
+    const hasMostRead = (f: Record<string, unknown> | null) =>
+      ((f?.mostread as { articles?: unknown[] } | undefined)?.articles?.length ?? 0) > 0;
+    const yesterday = new Date(today.getTime() - 864e5);
     if (!hasData(feed)) {
-      const yesterday = new Date(today.getTime() - 864e5);
       feed = await fetchWikiFeatured(l, yesterday).catch(() => null);
+    } else if (!hasMostRead(feed)) {
+      // Wikipedia publishes a day's "most read" only after the day ends, so for the first hours of every
+      // UTC day today's feed has the featured article but no ranking. Borrow yesterday's ranking
+      // rather than showing no "Most read" at all.
+      const previous = await fetchWikiFeatured(l, yesterday).catch(() => null);
+      if (previous && hasMostRead(previous)) feed = { ...feed, mostread: previous.mostread };
     }
     return hasData(feed) ? feed : null;
   };
@@ -390,6 +593,64 @@ async function handleTopic(url: URL, ctx: ExecutionContext): Promise<Response> {
   }
 }
 
+const PULSE_MAX_BODY = 8 * 1024;
+const PULSE_MAX_EVENTS = 12;
+
+/** True for requests that a browser says (or whose Origin shows) came from another site. No headers at all = allowed (curl, old browsers). */
+function isCrossSiteRequest(req: Request, url: URL): boolean {
+  const site = req.headers.get("sec-fetch-site");
+  if (site && site !== "same-origin" && site !== "none") return true;
+  const origin = req.headers.get("origin");
+  if (origin) {
+    try {
+      if (new URL(origin).host !== url.host) return true;
+    } catch {
+      return true; // `Origin: null` (sandboxed/opaque contexts) or garbage
+    }
+  }
+  return false;
+}
+
+function isJsonContentType(req: Request): boolean {
+  return (req.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase() === "application/json";
+}
+
+/** Reads a request body as text, giving up (null) as soon as it exceeds `max` bytes, without buffering the rest. */
+async function readCappedText(req: Request, max: number): Promise<string | null> {
+  const declared = Number(req.headers.get("content-length"));
+  if (Number.isFinite(declared) && declared > max) return null;
+  if (!req.body) return "";
+  const reader = req.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > max) {
+      await reader.cancel().catch(() => {});
+      return null;
+    }
+    chunks.push(value);
+  }
+  const all = new Uint8Array(size);
+  let at = 0;
+  for (const c of chunks) {
+    all.set(c, at);
+    at += c.byteLength;
+  }
+  return new TextDecoder().decode(all);
+}
+
+/** A real YYYY-MM-DD within one UTC day of now (players' local "today" can be a day either side of UTC's). */
+function isPulseDay(day: string, now: number): boolean {
+  if (!DAY_RE.test(day)) return false;
+  const t = Date.parse(`${day}T00:00:00Z`);
+  if (Number.isNaN(t) || new Date(t).toISOString().slice(0, 10) !== day) return false;
+  const todayUtc = Math.floor(now / 864e5) * 864e5;
+  return Math.abs(t - todayUtc) <= 864e5;
+}
+
 async function handlePulse(req: Request, url: URL, env: Env, ctx: ExecutionContext): Promise<Response> {
   const db = env.PULSE_DB;
   if (!db) return json({ configured: false }, 200);
@@ -398,7 +659,9 @@ async function handlePulse(req: Request, url: URL, env: Env, ctx: ExecutionConte
     const op = url.searchParams.get("op");
     const lang = url.searchParams.get("lang") ?? "en";
     if (op !== "top" || !LANGS.has(lang)) return json({ error: "bad request" }, 400);
-    const limit = Math.min(20, Math.max(1, Number(url.searchParams.get("limit")) || 6));
+    // Integer + clamped BEFORE it reaches the cache key, so `1.0001`/`1e0`/`+1` can't mint extra keys.
+    const asked = Math.trunc(Number(url.searchParams.get("limit")));
+    const limit = Math.min(20, Math.max(1, Number.isFinite(asked) && asked !== 0 ? asked : 6));
 
     const cache = edgeCache();
     const cacheKey = new Request(`https://pulse.scroll.internal/top/${lang}/${limit}`, { method: "GET" });
@@ -429,29 +692,40 @@ async function handlePulse(req: Request, url: URL, env: Env, ctx: ExecutionConte
 
   if (req.method !== "POST") return json({ error: "method not allowed" }, 405);
 
-  let body: Record<string, unknown>;
+  // Writes are first-party only: a third-party page must not be able to fire a "simple" (no-preflight)
+  // cross-site POST that mutates D1.
+  if (isCrossSiteRequest(req, url)) return json({ error: "forbidden" }, 403);
+  if (!isJsonContentType(req)) return json({ error: "unsupported media type" }, 415);
+
+  const text = await readCappedText(req, PULSE_MAX_BODY);
+  if (text === null) return json({ error: "payload too large" }, 413);
+  let parsed: unknown;
   try {
-    body = (await req.json()) as Record<string, unknown>;
+    parsed = JSON.parse(text);
   } catch {
     return json({ error: "invalid json" }, 400);
   }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return json({ error: "invalid json" }, 400);
+  const body = parsed as Record<string, unknown>;
 
   if (body.op === "events" && Array.isArray(body.events)) {
     const now = Date.now();
     const stmts: D1PreparedStatement[] = [];
-    for (const raw of body.events.slice(0, 12)) {
+    for (const raw of body.events.slice(0, PULSE_MAX_EVENTS)) {
       if (!raw || typeof raw !== "object") continue;
       const ev = raw as Record<string, unknown>;
       const lang = typeof ev.lang === "string" ? ev.lang : "";
-      const title = typeof ev.title === "string" ? ev.title.trim() : "";
-      const delta = typeof ev.kind === "string" ? WEIGHTS[ev.kind] : undefined;
-      if (!LANGS.has(lang) || !title || title.length > 200 || delta === undefined) continue;
+      // Same article-title rules as every other endpoint (no `|`/`#`/control chars, no Special:/File:/... namespaces).
+      const ref = typeof ev.title === "string" ? parseRef(`${lang}:${ev.title}`) : null;
+      // hasOwn: plain `WEIGHTS[kind]` also resolves inherited keys such as "toString" (a function D1 can't bind).
+      const delta = typeof ev.kind === "string" && Object.hasOwn(WEIGHTS, ev.kind) ? WEIGHTS[ev.kind] : undefined;
+      if (!ref || ref.title.length > 200 || delta === undefined) continue;
       stmts.push(
         db
           .prepare(
             "INSERT INTO article_scores (lang, title, score, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(lang, title) DO UPDATE SET score = score + excluded.score, updated_at = excluded.updated_at"
           )
-          .bind(lang, title, delta, now)
+          .bind(ref.lang, ref.title, delta, now)
       );
     }
     if (stmts.length > 0) {
@@ -467,9 +741,20 @@ async function handlePulse(req: Request, url: URL, env: Env, ctx: ExecutionConte
   if (body.op === "daily") {
     const lang = typeof body.lang === "string" ? body.lang : "";
     const day = typeof body.day === "string" ? body.day : "";
-    const total = Math.round(Number(body.total));
-    const score = Math.round(Number(body.score));
-    if (!LANGS.has(lang) || !DAY_RE.test(day) || total < 1 || total > 10 || score < 0 || score > total) {
+    const total = body.total;
+    const score = body.score;
+    if (
+      !LANGS.has(lang) ||
+      !isPulseDay(day, Date.now()) ||
+      typeof total !== "number" ||
+      typeof score !== "number" ||
+      !Number.isInteger(total) ||
+      !Number.isInteger(score) ||
+      total < 1 ||
+      total > 10 ||
+      score < 0 ||
+      score > total
+    ) {
       return json({ error: "bad daily payload" }, 400);
     }
     try {
@@ -524,13 +809,13 @@ export default {
       return handleTopic(url, ctx);
     }
     if (url.pathname === "/api/og") {
-      return handleOg(url, ctx);
+      return handleOg(url, ctx, req.method);
     }
 
     // Serve edge-cached dynamic OG cards to social link crawlers on page routes.
     const ua = req.headers.get("user-agent") ?? "";
-    if (req.method === "GET" && CRAWLER_UA.test(ua)) {
-      return handleOg(url, ctx);
+    if ((req.method === "GET" || req.method === "HEAD") && CRAWLER_UA.test(ua)) {
+      return handleOg(url, ctx, req.method);
     }
 
     const res = await env.ASSETS.fetch(req);

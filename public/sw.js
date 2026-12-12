@@ -28,6 +28,7 @@ self.addEventListener("activate", (e) => {
     caches
       .keys()
       .then((keys) => Promise.all(keys.filter((k) => !ALL.includes(k)).map((k) => caches.delete(k))))
+      .then(scrubShell)
       .then(() => self.clients.claim())
   );
 });
@@ -62,10 +63,54 @@ function store(e, name, req, res, max) {
   );
 }
 
-async function networkFirst(e, req, name, max, fallbackUrl = null) {
+/**
+ * Remember a navigation response as the offline app shell, but only if it really is the app: a same-origin,
+ * 2xx HTML page that was not served from /api/ (after redirects) and contains the React root element.
+ */
+function storeShell(e, res) {
+  try {
+    const ct = res.headers.get("content-type") || "";
+    if (!res.ok || res.type !== "basic" || !ct.includes("text/html")) return;
+    const final = new URL(res.url || self.location.origin);
+    if (final.origin !== self.location.origin || final.pathname.startsWith("/api/")) return;
+    const clone = res.clone();
+    e.waitUntil(
+      clone
+        .text()
+        .then((html) =>
+          html.includes('id="root"')
+            ? caches.open(SHELL).then((c) => c.put("/", new Response(html, { headers: { "Content-Type": ct } })))
+            : undefined
+        )
+        .catch(() => {})
+    );
+  } catch {
+    /* never let shell bookkeeping break a navigation */
+  }
+}
+
+/** Drop poisoned entries an older worker may have stored: SPA-fallback HTML under /index/*, a non-app "/" shell. */
+async function scrubShell() {
+  try {
+    const cache = await caches.open(SHELL);
+    for (const key of await cache.keys()) {
+      const path = new URL(key.url).pathname;
+      const hit = await cache.match(key);
+      if (!hit) continue;
+      const html = (hit.headers.get("content-type") || "").includes("text/html");
+      if (path.startsWith("/index/") && html) await cache.delete(key);
+      else if (path === "/" && !(html && (await hit.text()).includes('id="root"'))) await cache.delete(key);
+    }
+  } catch {
+    /* ignore */
+  }
+}
+
+async function networkFirst(e, req, name, max, fallbackUrl = null, rejectHtml = false) {
   try {
     const res = await fetch(req);
-    if (res.ok && res.type !== "opaque") {
+    const ct = res.headers.get("content-type") || "";
+    if (res.ok && res.type !== "opaque" && (!rejectHtml || !ct.includes("text/html"))) {
       store(e, name, req, res, max);
     }
     return res;
@@ -103,13 +148,12 @@ self.addEventListener("fetch", (e) => {
   const url = new URL(req.url);
 
   if (req.mode === "navigate") {
+    // Worker endpoints (e.g. /api/og, which answers with a crawler stub page) are not the app: leave them alone.
+    if (url.origin !== self.location.origin || url.pathname.startsWith("/api/")) return;
     e.respondWith(
       fetch(req)
         .then((res) => {
-          const ct = res.headers.get("content-type") || "";
-          if (res.ok && ct.includes("text/html")) {
-            store(e, SHELL, "/", res, 0);
-          }
+          storeShell(e, res);
           return res;
         })
         .catch(async () => {
@@ -129,7 +173,9 @@ self.addEventListener("fetch", (e) => {
     url.origin === self.location.origin &&
     ((!url.search && SHELL_URLS.includes(url.pathname)) || url.pathname.startsWith("/index/"))
   ) {
-    e.respondWith(networkFirst(e, req, SHELL, 0, url.pathname === "/" ? "/" : null));
+    // /index/*.json is data: an SPA-fallback HTML body for a missing file must never be cached as if it were.
+    const isData = url.pathname.startsWith("/index/");
+    e.respondWith(networkFirst(e, req, SHELL, 0, url.pathname === "/" ? "/" : null, isData));
     return;
   }
 
