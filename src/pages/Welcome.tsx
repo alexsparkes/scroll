@@ -101,7 +101,16 @@ export default function Welcome() {
               <span />
             )}
           </div>
-          <h1 className="page-title mt-8">{pair ? t("welcome.pairsTitle") : t("welcome.title")}</h1>
+          {!pair && (
+            <p className="mt-8 flex items-center gap-2.5 text-muted">
+              <img src="/scroll-logo.svg" alt="" width={28} height={28} />
+              <span>
+                <span className="font-display text-[1.375rem] leading-none text-ink">Scroll</span>
+                <span className="ml-2 text-sm">{t("app.tagline")}</span>
+              </span>
+            </p>
+          )}
+          <h1 className={`page-title ${pair ? "mt-8" : "mt-5"}`}>{pair ? t("welcome.pairsTitle") : t("welcome.title")}</h1>
           <p className="mt-3 max-w-[48ch] text-lg text-muted">
             {pair
               ? pair.kind === "wildcard"

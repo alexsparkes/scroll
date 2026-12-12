@@ -219,9 +219,10 @@ function DailyInner({ lang, today }: { lang: LangCode; today: string }) {
       .split("")
       .map((c) => (c === "1" ? "🟧" : "⬜"))
       .join("");
-    const scoreLine = displayTotal > 0 ? `${tiles} ${displayRight}/${displayTotal}` : "🟧🟧🟧🟧🟧 5/5";
+    // Only a score that was actually earned goes in the share: no invented perfect result.
     const streakPart = streak > 1 ? ` · ${t("daily.streak", { count: streak })}` : "";
-    const text = `Scroll · ${dateLabel}\n${scoreLine}${streakPart}`;
+    const scoreLine = displayTotal > 0 ? `${tiles} ${displayRight}/${displayTotal}${streakPart}` : "";
+    const text = [`Scroll · ${dateLabel}`, scoreLine, t("daily.sharePitch")].filter(Boolean).join("\n");
     void shareText(t("daily.title"), text, dailyLink(), t("daily.shared"), t("share.failed"), toast.show);
   };
 

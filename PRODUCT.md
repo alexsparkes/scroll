@@ -22,7 +22,7 @@ Curious people killing time on a phone (commute, sofa, bed, queue) who would rat
 - Wikipedia content is CC BY-SA: attribution must stay visible in the app, and every article links back to its Wikipedia source.
 - Languages: en, es, fr, de, pt, it, ja. UI language equals the Wikipedia edition the content comes from; fall back to English only where an edition lacks the data.
 - Name, wordmark, repo (github.com/alexsparkes/scroll), author credit (Alex Sparkes, alexspark.es), MIT license stay.
-- Hosted on Vercel as a SPA (all routes rewrite to index.html).
+- Hosted on Cloudflare: a Worker serves the SPA, link-preview pages and a small anonymous counters API (D1).
 
 ## Brand and tone
 The product is a quiet one: curiosity without noise. Voice is plain and warm, never growth-hacky. The design should feel like a well-made reading object, not a TikTok clone with the logo swapped.

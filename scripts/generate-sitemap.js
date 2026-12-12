@@ -5,7 +5,8 @@ import { join } from "path";
 const BASE_URL = "https://scroll.alexspark.es"; // Update this with your actual domain
 
 // Define all your routes
-const routes = ["/", "/discover", "/saved", "/more", "/search"];
+// Only pages with something to index: /saved and /search are empty states, so they are left out.
+const routes = ["/", "/discover", "/more"];
 
 // Generate sitemap XML
 function generateSitemap() {

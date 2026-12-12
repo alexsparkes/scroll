@@ -1,9 +1,8 @@
 /**
  * Anonymous Crowd Pulse client (zero accounts, zero cookies, zero PII).
  *
- * Talks to our stateless Vercel `/api/pulse` endpoint when deployed with
- * Upstash Redis configured; degrades completely silently (no errors, no
- * console noise) in local dev or when Redis isn't provisioned yet.
+ * Talks to our `/api/pulse` Worker endpoint (anonymous aggregate counters in D1); degrades completely silently (no errors, no
+ * console noise) in local dev or when the endpoint is unreachable.
  */
 import { action, feedProps, feedWorthy, type Article, type LangCode, type RawPage } from "./wiki";
 import { getSettings } from "../state/settings";

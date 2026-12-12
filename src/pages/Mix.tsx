@@ -96,8 +96,8 @@ export default function Mix() {
                   .join(" ");
                 void shareText(
                   t("recap.title"),
-                  `${lines}\nscroll.alexspark.es`,
-                  undefined,
+                  lines,
+                  window.location.origin,
                   t("recap.copied"),
                   t("share.failed"),
                   toast.show

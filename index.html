@@ -6,7 +6,7 @@
     <title>Scroll — Wikipedia, one screen at a time</title>
     <meta
       name="description"
-      content="Scroll turns Wikipedia into an endless full-screen feed. Swipe through the world’s knowledge, save what catches your eye, read without leaving."
+      content="A full-screen Wikipedia feed that learns your taste on your device. Read without losing your place, or finish with Today’s five. Free, no account."
     />
     <meta name="author" content="Alex Sparkes" />
 
@@ -25,7 +25,7 @@
     <meta property="og:title" content="Scroll — Wikipedia, one screen at a time" />
     <meta
       property="og:description"
-      content="An endless full-screen feed of Wikipedia articles. Swipe, save, read."
+      content="A full-screen Wikipedia feed that learns your taste on your device. Read without losing your place, or finish with Today’s five. Free, no account."
     />
     <meta property="og:url" content="https://scroll.alexspark.es/" />
     <meta property="og:image" content="https://scroll.alexspark.es/scroll-og.png" />
@@ -35,7 +35,7 @@
     <meta name="twitter:title" content="Scroll — Wikipedia, one screen at a time" />
     <meta
       name="twitter:description"
-      content="An endless full-screen feed of Wikipedia articles. Swipe, save, read."
+      content="A full-screen Wikipedia feed that learns your taste on your device. Read without losing your place, or finish with Today’s five. Free, no account."
     />
     <meta name="twitter:image" content="https://scroll.alexspark.es/scroll-og.png" />
 
@@ -68,7 +68,25 @@
   </head>
   <body>
     <div id="root"><div class="boot" aria-hidden="true">Scroll</div></div>
-    <noscript>Scroll needs JavaScript to show Wikipedia’s articles.</noscript>
+    <noscript>
+      <h1>Scroll — Wikipedia, one screen at a time</h1>
+      <p>Scroll is a full-screen Wikipedia feed that learns your taste on your device. Swipe through articles, read without losing your place, and finish with Today’s five, a short daily edition with a quick recap. It is free, open source and needs no account.</p>
+      <p>Scroll needs JavaScript to show Wikipedia’s articles.</p>
+    </noscript>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebApplication",
+        "name": "Scroll",
+        "url": "https://scroll.alexspark.es/",
+        "description": "A full-screen Wikipedia feed that learns your taste on your device. Free, open source, no account.",
+        "applicationCategory": "EducationalApplication",
+        "operatingSystem": "Any (web browser)",
+        "browserRequirements": "Requires JavaScript",
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "GBP" },
+        "inLanguage": ["en", "es", "fr", "de", "pt", "it", "ja"]
+      }
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

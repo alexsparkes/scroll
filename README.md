@@ -1,6 +1,6 @@
 <h1 align="center">Scroll</h1>
 
-<p align="center">Wikipedia, one screen at a time. An endless full-screen feed that learns what you like, quizzes you on what you've scrolled past, and runs entirely on your device.</p>
+<p align="center">Wikipedia, one screen at a time. An endless full-screen feed that learns what you like, quizzes you on what you've scrolled past, and keeps your saves and taste on your device. No account.</p>
 
 <p align="center"><a href="https://scroll.alexspark.es">scroll.alexspark.es</a></p>
 
@@ -92,7 +92,7 @@ bun run build    # sitemap + typecheck + production build
 bun run lint
 ```
 
-React 19, Vite 8, Tailwind 4, React Router 8, i18next, Leaflet, served by a small Cloudflare Worker. No accounts: articles come from Wikipedia's public APIs, and your saves, streak and taste live in `localStorage` (back them up from Options, then Your data). The Worker only keeps anonymous aggregate counters in D1 (which articles are popular, how Today's Five scores are distributed): no identifiers and nothing per person. Daily reminders are a calendar file you add yourself, so nothing about you is stored.
+React 19, Vite 8, Tailwind 4, React Router 8, i18next, Leaflet, served by a small Cloudflare Worker. No accounts: articles come from Wikipedia's public APIs, and your saves, streak and taste live in `localStorage` (back them up from Options, then Your data). The Worker only keeps anonymous aggregate counters in D1 (which articles are popular, how Today's Five scores are distributed): no identifiers and nothing per person. Daily reminders are a calendar file you add yourself, so nothing about you is stored. Shared article links get a dark, Scroll-branded 1200x630 preview image drawn by the Worker (`/api/card`, satori + resvg-wasm) from the article's public Wikipedia summary and photo; for Japanese and other non-Latin titles it fetches a few-kilobyte glyph subset of Noto from Google Fonts containing only that article's public text. It needs the Workers Paid plan (see `worker/card.ts`); if rendering fails, previews fall back to the static card.
 
 ### Layout
 
