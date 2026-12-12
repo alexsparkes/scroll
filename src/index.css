@@ -374,7 +374,7 @@
 }
 @media (hover: hover) {
   .btn-primary:hover {
-    background: color-mix(in oklab, var(--accent) 88%, white);
+    background: color-mix(in oklab, var(--accent) 88%, var(--ink));
   }
 }
 
@@ -556,7 +556,8 @@
 }
 .toast button {
   font-weight: 700;
-  color: var(--accent);
+  /* The toast is a light pill in the dark theme, so the usual accent is too pale on it (~2.5:1): use a deeper one (~5:1). */
+  color: oklch(0.5 0.17 36);
   padding: 2px 0;
 }
 :root[data-theme="light"] .toast button {
@@ -1058,6 +1059,7 @@
   padding: 28px 20px 8px;
 }
 .reader-title {
+  overflow-wrap: anywhere;
   font-family: var(--font-display);
   font-weight: 400;
   font-size: clamp(2.5rem, 9vw, 3.75rem);
@@ -1076,11 +1078,14 @@
 }
 @media (min-width: 1440px) {
   .reader-layout {
+    padding: 0 28px 0 32px;
+  }
+  /* Only reserve the contents column when there is a contents list (short articles have none). */
+  .reader-layout:has(> .reader-toc) {
     display: grid;
     grid-template-columns: 188px minmax(0, 1fr);
     gap: 0 12px;
     align-items: start;
-    padding: 0 28px 0 32px;
   }
   .reader-toc {
     position: sticky;
@@ -1107,6 +1112,7 @@
     border-left: 1px solid var(--line);
   }
   .reader-toc button {
+    overflow-wrap: anywhere;
     display: -webkit-box;
     -webkit-line-clamp: 2;
     -webkit-box-orient: vertical;
@@ -1284,6 +1290,8 @@
     animation-duration: 1ms !important;
     animation-delay: 0ms !important;
     animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+    transition-delay: 0ms !important;
     scroll-behavior: auto !important;
   }
   .plate-img {
@@ -1296,8 +1304,17 @@
     filter: none;
     transition: none;
   }
+  /* Still tell reduced-motion users how to move on: fade it in and out, but no bobbing or sliding. */
   .swipe-hint {
-    display: none;
+    animation: hint-fade 400ms ease 1200ms both, hint-out 500ms ease 6.5s forwards;
+  }
+  .swipe-hint svg {
+    animation: none;
+  }
+}
+@keyframes hint-fade {
+  from {
+    opacity: 0;
   }
 }
 
@@ -1461,7 +1478,7 @@
   font-weight: 600;
 }
 .segmented-sm button {
-  min-height: 34px;
+  min-height: 40px;
   padding: 0 12px;
   font-size: 0.875rem;
 }
@@ -2329,22 +2346,28 @@ html[data-theme="dark"] .world-map .leaflet-tile-pane {
   :root.reader-open:not(.reader-closing) .feed .plate {
     max-width: calc(100% - 120px);
   }
+  /* The feed is narrow beside the Reader; give the plate the room the full-width left gutter was holding. */
+  :root.reader-open:not(.reader-closing) .feed .feed-item {
+    padding-left: 24px;
+  }
   :root.reader-open .reader {
     width: var(--reader-w);
   }
   .feed-companion {
     position: fixed;
     z-index: 2;
-    top: 24px;
-    right: 24px;
-    bottom: 24px;
-    width: 304px;
+    /* Same visual box as before (24px in, 304px wide); the 6px padding leaves room for focus rings
+       that the scroll container would otherwise clip. */
+    top: 18px;
+    right: 18px;
+    bottom: 18px;
+    width: 316px;
     display: flex;
     flex-direction: column;
     gap: 28px;
     overflow-y: auto;
     scrollbar-width: none;
-    padding-bottom: 8px;
+    padding: 6px 6px 14px;
   }
   .feed-companion::-webkit-scrollbar {
     display: none;
@@ -2475,9 +2498,18 @@ html[data-theme="dark"] .world-map .leaflet-tile-pane {
   gap: 8px;
 }
 .companion-quick .btn {
-  min-height: 40px;
-  padding: 0 12px;
+  min-height: 44px;
+  padding: 6px 12px;
   font-size: 0.875rem;
+  line-height: 1.2;
+}
+.companion-quick .btn svg {
+  flex: none;
+}
+/* Rows sit inside scrolling/clipping boxes, so draw their focus ring inside rather than get it cut off. */
+.companion-row:focus-visible,
+.reader-toc button:focus-visible {
+  outline-offset: -2px;
 }
 
 .companion-next {
@@ -2668,6 +2700,7 @@ html:has(.topic-page) {
   min-width: 0;
 }
 .topic-title {
+  overflow-wrap: anywhere;
   font-family: var(--font-display);
   font-weight: 400;
   font-size: clamp(2.5rem, 8vw, 3.75rem);
@@ -2689,9 +2722,13 @@ html:has(.topic-page) {
 }
 .topic-level {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: 6px 10px;
   margin-left: 8px;
+}
+.topic-actions > .topic-level:first-child {
+  margin-left: 0;
 }
 .topic-level-label {
   color: var(--muted);
@@ -2869,7 +2906,7 @@ html:has(.topic-page) {
   color: oklch(1 0 0 / 0.22);
 }
 /* The scrim exists only so the title stays legible over any photograph. */
-.topic-tile::after {
+.topic-tile:not(.topic-tile-skeleton)::after {
   content: "";
   position: absolute;
   inset: 0;
@@ -2885,6 +2922,7 @@ html:has(.topic-page) {
   gap: 3px;
 }
 .topic-tile-title {
+  overflow-wrap: anywhere;
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
@@ -2965,13 +3003,19 @@ html:has(.topic-page) {
 }
 .options-sections {
   display: grid;
-  gap: 44px;
+  gap: 0;
   min-width: 0;
 }
+/* One hairline between sections: the section's own bottom border (the Tailwind top border and
+   padding on each <section> would otherwise draw a second line 44px below it). */
 .options-sections > section {
   scroll-margin-top: 84px;
-  padding-bottom: 44px;
+  padding-block: 44px;
+  border-top: 0;
   border-bottom: 1px solid var(--line);
+}
+.options-sections > section:first-child {
+  padding-top: 0;
 }
 .options-sections > section:last-child {
   border-bottom: 0;
@@ -3010,5 +3054,11 @@ html:has(.topic-page) {
   }
   .options-sections > section {
     scroll-margin-top: 48px;
+  }
+}
+
+@media (pointer: coarse) {
+  .segmented-sm button {
+    min-height: 44px;
   }
 }

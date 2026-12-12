@@ -386,11 +386,23 @@ function ReaderSheet({
       el.scrollTo({ top: h.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop - 24 });
     };
     go();
-    requestAnimationFrame(() => requestAnimationFrame(go));
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        go();
+        // Keyboard users land in the section they chose, not back on the contents list.
+        const h = el.querySelectorAll<HTMLElement>(".prose-wiki h2")[i];
+        if (h) {
+          h.tabIndex = -1;
+          h.focus({ preventScroll: true });
+        }
+      })
+    );
   }, []);
 
   const goTo = useCallback(
     (next: ReaderTarget) => {
+      // The link being followed is about to be replaced; keep focus inside the reader instead of losing it.
+      sheet.current?.focus({ preventScroll: true });
       setTrail((prev) => [...prev, target]);
       signal({ lang: next.lang, title: next.title }, "read");
       record("r");
@@ -401,6 +413,7 @@ function ReaderSheet({
 
   const goBack = useCallback(() => {
     const prev = trail.at(-1);
+    sheet.current?.focus({ preventScroll: true });
     setTrail((cur) => cur.slice(0, -1));
     if (prev) open(prev, { replace: true });
   }, [open, trail]);

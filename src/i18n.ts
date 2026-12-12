@@ -66,7 +66,9 @@ const syncHtmlLang = (lng?: string) => {
   }
 };
 
-syncHtmlLang(i18n.resolvedLanguage ?? i18n.language);
+// Use the DETECTED language, not `resolvedLanguage`: until a non-English bundle has loaded, i18next
+// resolves to "en", which would skip loading the person's saved language on every page load.
+syncHtmlLang(i18n.language || i18n.resolvedLanguage);
 i18n.on("languageChanged", syncHtmlLang);
 
 export default i18n;

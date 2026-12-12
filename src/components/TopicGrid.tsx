@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef, useState, type ReactNode } from "react";
+import { memo, useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { ArrowLeft, Play, WifiOff } from "lucide-react";
 import { resizeThumb, type Article } from "../lib/wiki";
@@ -57,6 +57,24 @@ export function TopicGrid({
   const { t } = useTranslation();
   const sentinel = useRef<HTMLDivElement>(null);
   const [avatarFailed, setAvatarFailed] = useState(false);
+  const uid = useId();
+  const tabEls = useRef<(HTMLButtonElement | null)[]>([]);
+
+  // Tabs follow the standard pattern: one tab stop, arrows/Home/End move between tabs and select them.
+  const onTabKey = (e: KeyboardEvent, i: number) => {
+    if (!tabs || tabs.length < 2) return;
+    const last = tabs.length - 1;
+    const to =
+      e.key === "ArrowRight" ? (i === last ? 0 : i + 1)
+      : e.key === "ArrowLeft" ? (i === 0 ? last : i - 1)
+      : e.key === "Home" ? 0
+      : e.key === "End" ? last
+      : -1;
+    if (to < 0) return;
+    e.preventDefault();
+    onTab?.(tabs[to].id);
+    tabEls.current[to]?.focus();
+  };
 
   // Keep the wall growing: re-arm after every batch so a tall screen never stalls half-empty.
   useEffect(() => {
@@ -106,14 +124,21 @@ export function TopicGrid({
       </header>
 
       {tabs && (
-        <div className="topic-tabs" role="tablist">
-          {tabs.map((x) => (
+        <div className="topic-tabs" role="tablist" aria-label={label}>
+          {tabs.map((x, i) => (
             <button
               key={x.id}
+              ref={(el) => {
+                tabEls.current[i] = el;
+              }}
+              id={`${uid}-tab-${x.id}`}
               type="button"
               role="tab"
               aria-selected={tab === x.id}
+              aria-controls={`${uid}-panel`}
+              tabIndex={tab === x.id ? 0 : -1}
               onClick={() => onTab?.(x.id)}
+              onKeyDown={(e) => onTabKey(e, i)}
             >
               {x.label}
               {x.count !== undefined && x.count > 0 && <span className="tnum">{x.count}</span>}
@@ -122,20 +147,26 @@ export function TopicGrid({
         </div>
       )}
 
-      <ul className="topic-grid" data-tabbed={tabs ? "" : undefined} aria-label={label}>
-        {articles.map((a, i) => (
-          <li key={a.id} style={{ "--i": i % 18 } as React.CSSProperties}>
-            <TopicTile article={a} onOpen={() => onOpen(i)} />
-          </li>
-        ))}
-        {/* Placeholders hold the wall's final shape while loading, so nothing jumps when tiles arrive. */}
-        {(first || more) &&
-          Array.from({ length: first ? 24 : 8 }, (_, i) => (
-            <li key={`s${i}`} aria-hidden="true">
-              <div className="topic-tile topic-tile-skeleton skeleton" />
+      <div
+        id={`${uid}-panel`}
+        role={tabs ? "tabpanel" : undefined}
+        aria-labelledby={tabs && tab ? `${uid}-tab-${tab}` : undefined}
+      >
+        <ul className="topic-grid" data-tabbed={tabs ? "" : undefined} aria-label={label}>
+          {articles.map((a, i) => (
+            <li key={a.id} style={{ "--i": i % 18 } as React.CSSProperties}>
+              <TopicTile article={a} onOpen={() => onOpen(i)} />
             </li>
           ))}
-      </ul>
+          {/* Placeholders hold the wall's final shape while loading, so nothing jumps when tiles arrive. */}
+          {(first || more) &&
+            Array.from({ length: first ? 24 : 8 }, (_, i) => (
+              <li key={`s${i}`} aria-hidden="true">
+                <div className="topic-tile topic-tile-skeleton skeleton" />
+              </li>
+            ))}
+        </ul>
+      </div>
 
       {failed ? (
         <div className="topic-foot">
