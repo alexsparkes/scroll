@@ -26,6 +26,9 @@
       "/world"
     ]
   },
+  // The share-card renderer (worker/card.ts) bundles its fonts as raw bytes. `.wasm` is already
+  // a built-in rule (CompiledWasm); `.woff` is not.
+  "rules": [{ "type": "Data", "globs": ["**/*.woff"], "fallthrough": true }],
   "d1_databases": [
     {
       "binding": "PULSE_DB",

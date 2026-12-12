@@ -2,6 +2,7 @@
  * Scroll Cloudflare Worker:
  * - Static SPA pages with security headers & 103 Early Hints preload
  * - Edge-cached Dynamic OG cards for social crawlers (24h Cache API)
+ * - Edge-cached generated 1200x630 article share cards `/api/card` (PNG via satori + resvg-wasm, 30d Cache API)
  * - Edge-cached Wikimedia Featured Feed proxy `/api/featured` (30m Cache API)
  * - Edge-cached Wikimedia Related Pages proxy `/api/related` (24h Cache API)
  * - D1-backed Anonymous Crowd Pulse `/api/pulse` (5m edge cache on reads)
@@ -67,7 +68,8 @@ const RASTER_EXT = /\.(?:jpe?g|png|webp|gif)$/i;
 const WIKI_THUMB_STEPS = [250, 330, 500, 960, 1280];
 const SUMMARY_TIMEOUT_MS = 2500;
 const DEFAULT_TITLE = "Scroll — Wikipedia, one screen at a time";
-const DEFAULT_DESC = "Swipe through the world’s knowledge, save what catches your eye, read without leaving.";
+const DEFAULT_DESC =
+  "A full-screen Wikipedia feed that learns your taste on your device. Read without losing your place, or finish with Today’s five. Free, no account.";
 // public/scroll-og.png is 1200x630.
 const DEFAULT_IMG_W = 1200;
 const DEFAULT_IMG_H = 630;
@@ -142,6 +144,8 @@ interface WikiImage {
 interface WikiSummary {
   title: string;
   description: string;
+  /** Wikipedia's own one-line description ("Capital of Japan"); empty when the article has none. */
+  short: string;
   lang: string;
   image: WikiImage | null;
 }
@@ -224,6 +228,7 @@ async function fetchWikiSummary(lang: string, title: string): Promise<WikiSummar
     return {
       title: data.title || title,
       description: previewText(data.extract, data.description) || DEFAULT_DESC,
+      short: (data.description ?? "").replace(/\s+/g, " ").trim(),
       lang,
       image: pickSummaryImage(data),
     };
@@ -260,7 +265,7 @@ function ogQuery(url: URL, path: string): { key: string; share: string } {
   const sp = url.searchParams;
   const key = new URLSearchParams();
   const share = new URLSearchParams();
-  const read = parseRef(sp.get("read"));
+  const read = parseRef(sp.get("read") ?? sp.get("a"));
   // A valid `read=` wins over every other param in the card, so those never belong in the key.
   const forKey = (k: string, v: string) => {
     if (!read) key.set(k, v);
@@ -312,7 +317,7 @@ async function handleOg(url: URL, ctx: ExecutionContext, method = "GET"): Promis
   // Cached HTML carries OG_URL_TOKEN instead of the share URL; fill it in per request.
   const withShareUrl = (html: string) => html.replaceAll(OG_URL_TOKEN, () => esc(shareUrl));
   const cache = edgeCache();
-  const cacheKey = new Request(`https://og.scroll.internal${path}${keyQuery}`, { method: "GET" });
+  const cacheKey = new Request(`https://og.scroll.internal/v2${path}${keyQuery}`, { method: "GET" });
   if (cache) {
     const hit = await cache.match(cacheKey);
     if (hit) {
@@ -327,10 +332,12 @@ async function handleOg(url: URL, ctx: ExecutionContext, method = "GET"): Promis
   let image: WikiImage = { src: DEFAULT_IMG, width: DEFAULT_IMG_W, height: DEFAULT_IMG_H };
   let imageAlt = DEFAULT_TITLE;
   let lang = "en";
+  // Article refs get a generated 1200x630 Scroll card (see handleCard), which is always the large format.
+  let generated = false;
   // Set when an upstream summary fetch failed: the (default) card is served briefly and never cached.
   let degraded = false;
 
-  const readRef = parseRef(url.searchParams.get("read"));
+  const readRef = parseRef(url.searchParams.get("read") ?? url.searchParams.get("a"));
   const pageRef = parseRef(url.searchParams.get("p"));
 
   if (readRef || (path === "/page" && pageRef)) {
@@ -340,8 +347,9 @@ async function handleOg(url: URL, ctx: ExecutionContext, method = "GET"): Promis
       title = `${summary.title} — Scroll`;
       description = summary.description;
       lang = summary.lang;
-      imageAlt = summary.title;
-      if (summary.image) image = summary.image;
+      image = { src: cardUrl(ref), width: DEFAULT_IMG_W, height: DEFAULT_IMG_H };
+      imageAlt = `${summary.title}${summary.short ? ` — ${summary.short}` : ""} · Scroll`;
+      generated = true;
     } else {
       degraded = true;
     }
@@ -384,7 +392,7 @@ async function handleOg(url: URL, ctx: ExecutionContext, method = "GET"): Promis
   }
 
   // Portrait/square crops look wrong in a large card; the small "summary" card frames them properly.
-  const card = image.width / image.height >= 1.3 ? "summary_large_image" : "summary";
+  const card = generated || image.width / image.height >= 1.3 ? "summary_large_image" : "summary";
   const locale = OG_LOCALES[lang] ?? "en_US";
   const canonical = OG_URL_TOKEN;
   const html = `<!doctype html>
@@ -394,7 +402,7 @@ async function handleOg(url: URL, ctx: ExecutionContext, method = "GET"): Promis
   <title>${esc(title)}</title>
   <meta name="description" content="${esc(description)}" />
   <meta property="og:site_name" content="Scroll" />
-  <meta property="og:type" content="article" />
+  <meta property="og:type" content="${generated ? "article" : "website"}" />
   <meta property="og:locale" content="${esc(locale)}" />
   <meta property="og:title" content="${esc(title)}" />
   <meta property="og:description" content="${esc(description)}" />
@@ -421,6 +429,170 @@ async function handleOg(url: URL, ctx: ExecutionContext, method = "GET"): Promis
   };
   if (cache && !degraded) ctx.waitUntil(cache.put(cacheKey, new Response(html, { status: 200, headers })));
   return finish(new Response(withShareUrl(html), { status: 200, headers }));
+}
+
+/** URL of the generated share card for an article; this is the only place its canonical form is built. */
+function cardUrl(ref: { lang: string; title: string }): string {
+  const read = encodeURIComponent(`${ref.lang}:${ref.title.replace(/ /g, "_")}`).replace(/%3A/g, ":");
+  return `${SITE_URL}/api/card?read=${read}`;
+}
+
+// Bump to retire every cached card after a design change (the HTML in handleOg points at the same URL).
+const CARD_VERSION = 1;
+const CARD_PHOTO_MAX_BYTES = 4 * 1024 * 1024;
+const CARD_PHOTO_TIMEOUT_MS = 4000;
+const CARD_PHOTO_HOST = /^(?:upload|thumb)\.wikimedia\.org$/;
+const CARD_CACHE_OK = "public, max-age=604800, s-maxage=2592000";
+// A card drawn without the photo it should have had (photo fetch failed): short-lived, never put in the edge cache.
+const CARD_CACHE_DEGRADED = "public, max-age=300";
+
+const CARD_HEADERS: Record<string, string> = {
+  "Content-Type": "image/png",
+  "X-Content-Type-Options": "nosniff",
+  "Cross-Origin-Resource-Policy": "cross-origin",
+};
+
+function cardFallback(): Response {
+  // Rendering or an upstream failed: send the static dark card, and let nothing remember that.
+  return new Response(null, { status: 302, headers: { Location: DEFAULT_IMG, "Cache-Control": "no-store" } });
+}
+
+/** Sniff the bytes, not the Content-Type: only formats resvg decodes. */
+function imageMime(b: Uint8Array): string | null {
+  if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return "image/jpeg";
+  if (b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) return "image/png";
+  if (b[0] === 0x47 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x38) return "image/gif";
+  if (b[0] === 0x52 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x46 && b[8] === 0x57 && b[9] === 0x45 && b[10] === 0x42 && b[11] === 0x50) {
+    return "image/webp";
+  }
+  return null;
+}
+
+/**
+ * The article photo as a `data:` URI, or null on ANY problem. Https Wikimedia hosts only (checked again on
+ * every redirect hop, so a redirect can't be used to reach anything else), a hard timeout, and a byte cap
+ * enforced while streaming so a missing or lying Content-Length can't blow the budget.
+ */
+async function fetchCardPhoto(src: string): Promise<string | null> {
+  try {
+    let u = new URL(src);
+    for (let hop = 0; hop < 3; hop++) {
+      if (u.protocol !== "https:" || !CARD_PHOTO_HOST.test(u.hostname) || u.port || u.username || u.password) return null;
+      const res = await fetch(u, {
+        headers: { "User-Agent": UA, Accept: "image/jpeg,image/png,image/webp,image/gif" },
+        redirect: "manual",
+        signal: AbortSignal.timeout(CARD_PHOTO_TIMEOUT_MS),
+      });
+      if (res.status >= 300 && res.status < 400) {
+        const loc = res.headers.get("location");
+        await res.body?.cancel();
+        if (!loc) return null;
+        u = new URL(loc, u);
+        continue;
+      }
+      if (!res.ok || !res.body) return null;
+      if (Number(res.headers.get("content-length")) > CARD_PHOTO_MAX_BYTES) {
+        await res.body.cancel();
+        return null;
+      }
+      const chunks: Uint8Array[] = [];
+      let size = 0;
+      const reader = res.body.getReader();
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        size += value.byteLength;
+        if (size > CARD_PHOTO_MAX_BYTES) {
+          await reader.cancel();
+          return null;
+        }
+        chunks.push(value);
+      }
+      const bytes = new Uint8Array(size);
+      let off = 0;
+      for (const c of chunks) {
+        bytes.set(c, off);
+        off += c.byteLength;
+      }
+      const mime = imageMime(bytes);
+      if (!mime) return null;
+      let bin = "";
+      for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+      return `data:${mime};base64,${btoa(bin)}`;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Not every lead image deserves a full-bleed 1200x630: SVG renders (maps, flags, logos: transparent, flat) and
+ * tiny images (blown up 3-4x they are mush) get the typographic card instead.
+ */
+function cardWorthyImage(img: WikiImage): boolean {
+  return img.width >= 500 && !/\.svg\//i.test(img.src);
+}
+
+/** Short, single-line context for the card: Wikipedia's own description, else the extract's first sentence. */
+function cardLine(s: WikiSummary): string {
+  if (s.short) return s.short;
+  const m = /^.{20,}?[.!?。！？](?=\s|$)/.exec(s.description);
+  return (m ? m[0] : s.description).slice(0, 160);
+}
+
+/**
+ * `GET /api/card?read=<lang>:<Title>`: the 1200x630 dark Scroll share card for one article (see worker/card.ts).
+ * - Only a valid `read` ref is looked at, and the cache key is the canonical ref alone, so junk params and
+ *   alternate spellings can't mint cache entries.
+ * - Bad input is a 400 before anything is fetched or rendered. An upstream or render failure is a short,
+ *   uncached 302 to the static card, so a broken render degrades to the old preview instead of an error.
+ */
+async function handleCard(url: URL, ctx: ExecutionContext, method = "GET"): Promise<Response> {
+  const isHead = method === "HEAD";
+  if (method !== "GET" && !isHead) {
+    return new Response(null, { status: 405, headers: { Allow: "GET, HEAD", "Cache-Control": "no-store" } });
+  }
+  const finish = (res: Response) => (isHead ? new Response(null, { status: res.status, headers: res.headers }) : res);
+
+  const ref = parseRef(url.searchParams.get("read"));
+  if (!ref) {
+    return new Response("bad ref", { status: 400, headers: { "Content-Type": "text/plain", "Cache-Control": "no-store" } });
+  }
+
+  const cache = edgeCache();
+  const cacheKey = new Request(
+    `https://card.scroll.internal/v${CARD_VERSION}/${ref.lang}/${encodeURIComponent(ref.title.replace(/ /g, "_"))}`,
+    { method: "GET" },
+  );
+  if (cache) {
+    const hit = await cache.match(cacheKey);
+    if (hit) return finish(hit);
+  }
+
+  const summary = await fetchWikiSummary(ref.lang, ref.title);
+  if (!summary) return finish(cardFallback());
+
+  let photo: { uri: string } | null = null;
+  let photoFailed = false;
+  if (summary.image && cardWorthyImage(summary.image)) {
+    const uri = await fetchCardPhoto(summary.image.src);
+    if (uri) photo = { uri };
+    else photoFailed = true;
+  }
+
+  let png: Uint8Array<ArrayBuffer>;
+  try {
+    const { renderCard } = await import("./card");
+    png = await renderCard({ title: summary.title, description: cardLine(summary), photo, lang: summary.lang });
+  } catch (e) {
+    console.error("card render failed", ref.lang, ref.title, e instanceof Error ? e.stack : e);
+    return finish(cardFallback());
+  }
+
+  const headers = { ...CARD_HEADERS, "Cache-Control": photoFailed ? CARD_CACHE_DEGRADED : CARD_CACHE_OK };
+  if (cache && !photoFailed) ctx.waitUntil(cache.put(cacheKey, new Response(png, { status: 200, headers })));
+  return finish(new Response(png, { status: 200, headers }));
 }
 
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -796,6 +968,11 @@ export default {
   async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(req.url);
 
+    // The workers.dev hostname would be a second, duplicate copy of the site: send people to the real one.
+    if (url.hostname.endsWith(".workers.dev")) {
+      return Response.redirect(`${SITE_URL}${url.pathname}${url.search}`, 302);
+    }
+
     if (url.pathname === "/api/pulse") {
       return handlePulse(req, url, env, ctx);
     }
@@ -808,6 +985,9 @@ export default {
     if (url.pathname === "/api/topic") {
       return handleTopic(url, ctx);
     }
+    if (url.pathname === "/api/card") {
+      return handleCard(url, ctx, req.method);
+    }
     if (url.pathname === "/api/og") {
       return handleOg(url, ctx, req.method);
     }
@@ -819,6 +999,9 @@ export default {
     }
 
     const res = await env.ASSETS.fetch(req);
-    return withHtmlHeaders(res);
+    const out = withHtmlHeaders(res);
+    // `/?read=…` and `/?a=…` serve the home shell: tell search engines the home page is the canonical URL.
+    if (url.pathname === "/" && url.search) out.headers.set("Link", `<${SITE_URL}/>; rel="canonical"`);
+    return out;
   },
 };
