@@ -5,6 +5,8 @@
  * Both are WebAssembly, loaded as pre-compiled modules (Workers forbid compiling wasm at runtime),
  * and `satori/standalone` is used because the default build base64-inlines its wasm and compiles it.
  *
+ * ENABLED BY: the SHARE_CARDS=1 variable (default off); never enable it on the Workers Free plan.
+ *
  * COST: a photo card takes roughly 0.4s of CPU, a photo-less one roughly 40ms (warm, V8; see the PR notes). That
  * is far beyond the Workers Free plan's 10ms CPU limit, so /api/card needs the Workers Paid plan (30s default).
  * On Free, uncached renders are killed by the platform (error 1102, not catchable here); cached ones still serve.

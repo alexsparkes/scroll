@@ -42,6 +42,11 @@ interface CfCacheStorage {
 export interface Env {
   ASSETS: Fetcher;
   PULSE_DB?: D1Database;
+  /**
+   * Set to "1" to serve the generated /api/card share images. Off by default: drawing one needs far more
+   * CPU than the Workers Free plan allows (error 1102), so only turn this on with the Workers Paid plan.
+   */
+  SHARE_CARDS?: string;
 }
 
 const LANGS = new Set(["en", "es", "fr", "de", "pt", "it", "ja"]);
@@ -306,7 +311,7 @@ function ogQuery(url: URL, path: string): { key: string; share: string } {
   return { key: q(key), share: q(share) };
 }
 
-async function handleOg(url: URL, ctx: ExecutionContext, method = "GET"): Promise<Response> {
+async function handleOg(url: URL, ctx: ExecutionContext, method = "GET", cards = false): Promise<Response> {
   const isHead = method === "HEAD";
   const finish = (res: Response) =>
     isHead ? new Response(null, { status: res.status, headers: res.headers }) : res;
@@ -317,7 +322,7 @@ async function handleOg(url: URL, ctx: ExecutionContext, method = "GET"): Promis
   // Cached HTML carries OG_URL_TOKEN instead of the share URL; fill it in per request.
   const withShareUrl = (html: string) => html.replaceAll(OG_URL_TOKEN, () => esc(shareUrl));
   const cache = edgeCache();
-  const cacheKey = new Request(`https://og.scroll.internal/v2${path}${keyQuery}`, { method: "GET" });
+  const cacheKey = new Request(`https://og.scroll.internal/v3${cards ? "c" : ""}${path}${keyQuery}`, { method: "GET" });
   if (cache) {
     const hit = await cache.match(cacheKey);
     if (hit) {
@@ -334,6 +339,7 @@ async function handleOg(url: URL, ctx: ExecutionContext, method = "GET"): Promis
   let lang = "en";
   // Article refs get a generated 1200x630 Scroll card (see handleCard), which is always the large format.
   let generated = false;
+  let isArticle = false;
   // Set when an upstream summary fetch failed: the (default) card is served briefly and never cached.
   let degraded = false;
 
@@ -347,9 +353,15 @@ async function handleOg(url: URL, ctx: ExecutionContext, method = "GET"): Promis
       title = `${summary.title} — Scroll`;
       description = summary.description;
       lang = summary.lang;
-      image = { src: cardUrl(ref), width: DEFAULT_IMG_W, height: DEFAULT_IMG_H };
-      imageAlt = `${summary.title}${summary.short ? ` — ${summary.short}` : ""} · Scroll`;
-      generated = true;
+      if (cards) {
+        image = { src: cardUrl(ref), width: DEFAULT_IMG_W, height: DEFAULT_IMG_H };
+        imageAlt = `${summary.title}${summary.short ? ` — ${summary.short}` : ""} · Scroll`;
+        generated = true;
+      } else if (summary.image) {
+        image = summary.image;
+        imageAlt = summary.title;
+      }
+      isArticle = true;
     } else {
       degraded = true;
     }
@@ -402,7 +414,7 @@ async function handleOg(url: URL, ctx: ExecutionContext, method = "GET"): Promis
   <title>${esc(title)}</title>
   <meta name="description" content="${esc(description)}" />
   <meta property="og:site_name" content="Scroll" />
-  <meta property="og:type" content="${generated ? "article" : "website"}" />
+  <meta property="og:type" content="${isArticle ? "article" : "website"}" />
   <meta property="og:locale" content="${esc(locale)}" />
   <meta property="og:title" content="${esc(title)}" />
   <meta property="og:description" content="${esc(description)}" />
@@ -548,12 +560,15 @@ function cardLine(s: WikiSummary): string {
  * - Bad input is a 400 before anything is fetched or rendered. An upstream or render failure is a short,
  *   uncached 302 to the static card, so a broken render degrades to the old preview instead of an error.
  */
-async function handleCard(url: URL, ctx: ExecutionContext, method = "GET"): Promise<Response> {
+async function handleCard(url: URL, ctx: ExecutionContext, method = "GET", enabled = false): Promise<Response> {
   const isHead = method === "HEAD";
   if (method !== "GET" && !isHead) {
     return new Response(null, { status: 405, headers: { Allow: "GET, HEAD", "Cache-Control": "no-store" } });
   }
   const finish = (res: Response) => (isHead ? new Response(null, { status: res.status, headers: res.headers }) : res);
+
+  // Off unless SHARE_CARDS=1 (see Env): the static card stands in, so nothing breaks on the Free plan.
+  if (!enabled) return Response.redirect(DEFAULT_IMG, 302);
 
   const ref = parseRef(url.searchParams.get("read"));
   if (!ref) {
@@ -986,16 +1001,16 @@ export default {
       return handleTopic(url, ctx);
     }
     if (url.pathname === "/api/card") {
-      return handleCard(url, ctx, req.method);
+      return handleCard(url, ctx, req.method, env.SHARE_CARDS === "1");
     }
     if (url.pathname === "/api/og") {
-      return handleOg(url, ctx, req.method);
+      return handleOg(url, ctx, req.method, env.SHARE_CARDS === "1");
     }
 
     // Serve edge-cached dynamic OG cards to social link crawlers on page routes.
     const ua = req.headers.get("user-agent") ?? "";
     if ((req.method === "GET" || req.method === "HEAD") && CRAWLER_UA.test(ua)) {
-      return handleOg(url, ctx, req.method);
+      return handleOg(url, ctx, req.method, env.SHARE_CARDS === "1");
     }
 
     const res = await env.ASSETS.fetch(req);

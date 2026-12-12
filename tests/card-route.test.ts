@@ -5,8 +5,12 @@ import worker, { type Env } from "../worker/index";
 // input validation, the fetch discipline, the failure fallback, and the og: tags that point at the card.
 
 const ctx = { waitUntil: () => {} };
-const env = { ASSETS: { fetch: async () => new Response("asset") } } as unknown as Env;
+const assets = { fetch: async () => new Response("asset") };
+// Cards are opt-in (SHARE_CARDS=1) because they need the Workers Paid plan; most tests run with them on.
+const env = { ASSETS: assets, SHARE_CARDS: "1" } as unknown as Env;
+const envOff = { ASSETS: assets } as unknown as Env;
 const call = (path: string, init?: RequestInit) => worker.fetch(new Request(`https://scroll.alexspark.es${path}`, init), env, ctx);
+const callOff = (path: string) => worker.fetch(new Request(`https://scroll.alexspark.es${path}`), envOff, ctx);
 
 const realFetch = globalThis.fetch;
 let fetched: string[] = [];
@@ -121,5 +125,27 @@ describe("article share previews point at the generated card", () => {
     const html = await (await call("/api/og")).text();
     expect(html).toContain('content="https://scroll.alexspark.es/scroll-og.png"');
     expect(html).not.toContain("/api/card");
+  });
+});
+
+describe("cards switched off (the default)", () => {
+  test("/api/card redirects to the static card without fetching or rendering anything", async () => {
+    stubFetch(() => {
+      throw new Error("must not be fetched");
+    });
+    const res = await callOff("/api/card?read=en:Tokyo");
+    expect(res.status).toBe(302);
+    expect(res.headers.get("location")).toBe("https://scroll.alexspark.es/scroll-og.png");
+    expect(fetched).toEqual([]);
+  });
+
+  test("og:image is the Wikipedia photo, not the card, and the type is still article", async () => {
+    stubFetch(() =>
+      summary({ thumbnail: { source: "https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/T.jpg/330px-T.jpg", width: 330, height: 220 } }),
+    );
+    const html = await (await callOff("/api/og?read=en:Tokyo")).text();
+    expect(html).not.toContain("/api/card");
+    expect(html).toContain('og:type" content="article"');
+    expect(html).toContain("T.jpg");
   });
 });
