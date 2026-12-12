@@ -4,7 +4,11 @@ import { cleanHook, type Article } from "./wiki";
 export const readerLink = (lang: string, title: string) =>
   `${window.location.origin}/?read=${encodeURIComponent(`${lang}:${title}`)}`;
 
-/** Native share sheet where there is one, clipboard everywhere else. */
+/**
+ * Sharing is the link: its preview card is built by the Worker. On touch screens that goes to the
+ * native share sheet; with a mouse it is copied straight away and confirmed, because a desktop
+ * share sheet is slower than pasting.
+ */
 export async function shareArticle(
   article: Pick<Article, "lang" | "title" | "description" | "extract">,
   t: TFunction,
@@ -15,8 +19,9 @@ export async function shareArticle(
     article.description?.trim() ||
     cleanHook(article.extract ?? "").split(/(?<=[.!?。])\s*/)[0]?.slice(0, 140) ||
     t("share.text");
+  const touch = window.matchMedia?.("(pointer: coarse)").matches ?? false;
   try {
-    if (typeof navigator.share === "function") {
+    if (touch && typeof navigator.share === "function") {
       await navigator.share({ title: article.title, text: hook, url });
       return;
     }

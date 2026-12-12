@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Bookmark } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { Article } from "../lib/wiki";
+import { seedArticle } from "../lib/readerCache";
 import { Thumb } from "./Thumb";
 import { useSaved } from "../state/saved";
 import { useReader } from "../state/reader";
@@ -34,6 +35,7 @@ export function ArticleRow({ article, lead, actions, hideExtract }: Props) {
         className="row-open"
         onClick={() => {
           signal({ lang: article.lang, title: article.title, topic: article.topic }, "read");
+          seedArticle(article);
           open({ lang: article.lang, title: article.title });
         }}
       >

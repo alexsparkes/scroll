@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { useTranslation } from "react-i18next";
 import { ArrowLeft, Bookmark, Check, ExternalLink, Network, Plus, Route as RouteIcon, Share, X } from "lucide-react";
@@ -16,10 +16,9 @@ import {
   type Article,
   type WikiImage,
 } from "../lib/wiki";
-import { getLeadHtml } from "../lib/readerCache";
+import { getLeadHtml, getSeed } from "../lib/readerCache";
 import { prepareArticleHtml } from "../lib/sanitize";
-import { shareText } from "../lib/share";
-import { shareCard, warmCard } from "../lib/shareImage";
+import { shareArticle, shareText } from "../lib/share";
 import { pageLink, trailLink } from "../lib/links";
 
 interface Detail {
@@ -239,7 +238,8 @@ function ReaderSheet({
   const key = articleId(target.lang, target.title);
 
   // Lock the page behind the sheet; hand focus back when it closes.
-  useEffect(() => {
+  // Layout effect: the sheet's width depends on this class, so it must land before first paint.
+  useLayoutEffect(() => {
     const opener = document.activeElement as HTMLElement | null;
     document.documentElement.classList.add("reader-open");
     sheet.current?.focus();
@@ -278,13 +278,12 @@ function ReaderSheet({
   }, [aa]);
 
   const cached = attempt === 0 ? cache.get(key) : undefined;
+  // What the list or plate already knew: title, description and image on the first frame.
+  const seed = getSeed(target.lang, target.title);
 
   useEffect(() => {
     scroller.current?.scrollTo({ top: 0 });
-    if (cached) {
-      warmCard(cached.article);
-      return;
-    }
+    if (cached) return;
     const ctrl = new AbortController();
     let hasLead = false;
     let fullDone = false;
@@ -295,10 +294,7 @@ function ReaderSheet({
     // Summary first (fast header + metadata).
     const summary = fetchSummary(target.lang, target.title, ctrl.signal);
     summary
-      .then((s) => {
-        warmCard(s.article);
-        merge({ key, attempt, article: s.article, hero: s.hero });
-      })
+      .then((s) => merge({ key, attempt, article: s.article, hero: s.hero }))
       .catch(() => undefined);
 
     // Reuse any prefetched or in-flight lead HTML instead of issuing a duplicate request.
@@ -344,7 +340,7 @@ function ReaderSheet({
     partial?: boolean;
     fullFailed?: boolean;
     error?: boolean;
-  } = cached ? cached : live ?? {};
+  } = cached ? cached : { ...(seed ? { article: seed, hero: seed.image } : null), ...live };
   const loadingBody = !view.html && !view.error;
 
   const onScroll = useCallback(() => {
@@ -533,7 +529,7 @@ function ReaderSheet({
             type="button"
             className="icon-btn"
             aria-label={t("feed.share")}
-            onClick={() => void shareCard(article, t, toast.show)}
+            onClick={() => void shareArticle(article, t, toast.show)}
           >
             <Share size={21} />
           </button>
@@ -616,7 +612,7 @@ function ReaderSheet({
               ) : loadingBody && !view.article ? (
                 <div className="skeleton !rounded-none" style={{ height: "26dvh" }} />
               ) : null}
-              <div className="reader-layout">
+              <div className="reader-layout" data-pending={loadingBody || view.partial ? "" : undefined}>
                 {toc.length >= 3 && (
                   <nav className="reader-toc" aria-label={t("reader.contents")}>
                     <p className="reader-toc-title">{t("reader.contents")}</p>

@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import { ChevronUp, WifiOff } from "lucide-react";
 import { useSaved } from "../state/saved";
-import { useReader } from "../state/reader";
+import { useFeedUrl, useReader } from "../state/reader";
 import { useProfile } from "../state/profile";
 import { useToast } from "../state/toast";
 import { record, todayReads, useStats } from "../state/stats";
@@ -14,8 +14,8 @@ import { QuizPlate } from "./QuizPlate";
 import { PageHero } from "./PageHero";
 import { PicturePlate } from "./PicturePlate";
 import { FeedCompanion } from "./FeedCompanion";
-import { prefetchLead } from "../lib/readerCache";
-import { shareCard, warmCard } from "../lib/shareImage";
+import { prefetchLead, seedArticle } from "../lib/readerCache";
+import { shareArticle } from "../lib/share";
 import { storage } from "../lib/storage";
 import { pageLink } from "../lib/links";
 import type { Entry } from "../lib/entries";
@@ -99,6 +99,7 @@ export function PlateFeed({
 
   const active = entries[activeIndex];
   const activeArticle = active && (active.kind === "article" || active.kind === "hero") ? active.article : undefined;
+  useFeedUrl(activeArticle, !!readerOpen);
 
   // Refs for stable callbacks (prevents React.memo invalidation & Read Aloud restarts).
   const activeIndexRef = useRef(activeIndex);
@@ -230,13 +231,12 @@ export function PlateFeed({
     }
   }, [activeIndex, entries]);
 
-  // Debounced, cancellable lead prefetch + share card warm-up (only once the user settles on a plate).
+  // Debounced, cancellable lead prefetch (only once the user settles on a plate).
   useEffect(() => {
     if (!activeArticle || saveDataEnabled()) return;
     const ctrl = new AbortController();
     const timer = window.setTimeout(() => {
       prefetchLead(activeArticle.lang, activeArticle.title, ctrl.signal);
-      warmCard(activeArticle);
     }, 900);
     return () => {
       window.clearTimeout(timer);
@@ -279,12 +279,13 @@ export function PlateFeed({
     [toggleSave, toast, t, signal]
   );
 
-  const share = useCallback((a: Article) => void shareCard(a, t, toast.show), [t, toast.show]);
+  const share = useCallback((a: Article) => void shareArticle(a, t, toast.show), [t, toast.show]);
 
   const read = useCallback(
     (a: Article) => {
       signal({ lang: a.lang, title: a.title, topic: a.topic, thumb: a.image?.src, desc: a.description }, "read");
       recordRead();
+      seedArticle(a);
       open({ lang: a.lang, title: a.title });
     },
     [open, signal, recordRead]

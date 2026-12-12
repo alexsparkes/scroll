@@ -1081,11 +1081,16 @@
     padding: 0 28px 0 32px;
   }
   /* Only reserve the contents column when there is a contents list (short articles have none). */
-  .reader-layout:has(> .reader-toc) {
+  .reader-layout:has(> .reader-toc),
+  .reader-layout[data-pending] {
     display: grid;
     grid-template-columns: 188px minmax(0, 1fr);
     gap: 0 12px;
     align-items: start;
+  }
+  /* Still loading: hold the column so the text does not slide sideways when the contents appear. */
+  .reader-layout[data-pending]:not(:has(> .reader-toc)) > .reader-main {
+    grid-column: 2;
   }
   .reader-toc {
     position: sticky;
@@ -1128,6 +1133,25 @@
     text-align: left;
     border-radius: 0;
     transition: color 160ms ease, border-color 160ms ease;
+  }
+  /* Sections are numbered (the article's own title row is not) so you can tell how far in you are. */
+  .reader-toc ul {
+    counter-reset: toc;
+  }
+  .reader-toc li:not(:first-child) {
+    counter-increment: toc;
+  }
+  .reader-toc li:not(:first-child) button {
+    padding-left: calc(12px + 1.75em);
+    text-indent: -1.75em;
+  }
+  .reader-toc li:not(:first-child) button::before {
+    content: counter(toc);
+    display: inline-block;
+    width: 1.75em;
+    text-indent: 0;
+    font-variant-numeric: tabular-nums;
+    opacity: 0.55;
   }
   .reader-toc button[aria-current="location"] {
     border-left-color: var(--accent);
