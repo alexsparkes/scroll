@@ -284,7 +284,7 @@ export default function Saved() {
       )}
 
       {visible.length === 0 ? (
-        <div className="grid max-w-md justify-items-start gap-4 py-10 lg:py-16">
+        <div className="grid max-w-md justify-items-start gap-4 pt-2">
           <Bookmark size={34} className="text-muted" strokeWidth={1.6} />
           <h2 className="section-title !text-[2.5rem]">{empty.title}</h2>
           <p className="text-muted">{empty.body}</p>

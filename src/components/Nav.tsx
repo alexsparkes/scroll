@@ -1,11 +1,16 @@
-import { NavLink } from "react-router";
+import { useRef } from "react";
+import { NavLink, useLocation } from "react-router";
 import { useTranslation } from "react-i18next";
 import { Bookmark, Compass, GalleryVerticalEnd, Search, SlidersHorizontal } from "lucide-react";
 import { useSaved } from "../state/saved";
+import { useSlidingIndicator } from "../lib/useSlidingIndicator";
 
 export function Nav() {
   const { t } = useTranslation();
   const { saved } = useSaved();
+  const { pathname } = useLocation();
+  const listRef = useRef<HTMLUListElement>(null);
+  useSlidingIndicator(listRef, '.nav-link[aria-current="page"]', pathname);
   const unread = saved.filter((a) => !a.read).length;
 
   const items = [
@@ -21,7 +26,8 @@ export function Nav() {
       <NavLink to="/" className="nav-brand" aria-label="Scroll" tabIndex={-1}>
         <img src="/scroll-logo.svg" alt="" width="44" height="44" />
       </NavLink>
-      <ul className="nav-list">
+      <ul className="nav-list" ref={listRef}>
+        <li className="nav-indicator" aria-hidden="true" />
         {items.map(({ to, label, icon: Icon, end, badge }) => (
           <li key={to}>
             <NavLink to={to} end={end} className="nav-link">

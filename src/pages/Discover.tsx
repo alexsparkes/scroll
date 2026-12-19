@@ -253,8 +253,8 @@ function DiscoverBody({
             {events.map((e, i) => {
               const page = e.pages[0];
               return (
-                <li key={i} className="border-t border-line py-5">
-                  <button type="button" className="row-open w-full" onClick={() => openPage(page)}>
+                <li key={i} className="border-t border-line">
+                  <button type="button" className="row-open row-card w-full" onClick={() => openPage(page)}>
                     <span className="w-[4.5rem] flex-none font-display text-[2rem] leading-none text-accent-ink tnum">
                       {e.year ?? ""}
                     </span>

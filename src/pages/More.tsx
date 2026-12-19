@@ -32,6 +32,7 @@ import { setGoal } from "../state/goal";
 import { storage } from "../lib/storage";
 import { ReadingSettings } from "../components/ReadingSettings";
 import { GoalCard } from "../components/DiscoverExtras";
+import { useSlidingIndicator } from "../lib/useSlidingIndicator";
 
 const THEMES: ThemePref[] = ["system", "light", "dark"];
 
@@ -61,6 +62,7 @@ export default function More() {
   const [reminderTime, setReminderTime] = useState("09:00");
   const [active, setActive] = useState<SectionId>("opt-reading");
   const navRef = useRef<HTMLElement>(null);
+  useSlidingIndicator(navRef, '.options-nav-btn[aria-current="true"]', active);
   const lockedRef = useRef(false);
   const lockTimerRef = useRef<number | null>(null);
 
@@ -201,6 +203,7 @@ export default function More() {
           aria-label={t("more.navLabel")}
           className="options-nav sticky top-0 z-10 -mx-5 flex gap-1.5 overflow-x-auto border-b border-line bg-bg px-5 py-3 lg:top-10 lg:mx-0 lg:flex-col lg:overflow-visible lg:border-b-0 lg:bg-transparent lg:p-0"
         >
+          <span className="options-indicator" aria-hidden="true" />
           {SECTIONS.map(({ id, labelKey, icon: Icon }) => {
             const isCurrent = active === id;
             return (
@@ -209,8 +212,8 @@ export default function More() {
                 type="button"
                 className={`options-nav-btn inline-flex flex-none items-center gap-2.5 rounded-full px-3.5 py-2 text-sm font-semibold whitespace-nowrap transition-colors lg:w-full lg:rounded-xl lg:px-3.5 lg:py-2.5 lg:text-[0.9375rem] ${
                   isCurrent
-                    ? "bg-surface text-ink"
-                    : "text-muted hover:bg-surface hover:text-ink"
+                    ? "text-ink"
+                    : "text-muted hover:text-ink"
                 }`}
                 aria-current={isCurrent ? "true" : undefined}
                 onClick={() => jumpTo(id)}

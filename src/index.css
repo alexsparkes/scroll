@@ -230,14 +230,47 @@
 .nav-link[aria-current="page"] {
   color: var(--ink);
 }
-.nav-link[aria-current="page"]::before {
-  content: "";
-  position: absolute;
+/* One shared highlight that glides to whichever link is current (see useSlidingIndicator). */
+.nav-list {
+  position: relative;
+}
+.nav-indicator {
+  position: absolute !important;
+  display: block !important;
+  flex: none !important;
+  pointer-events: none;
+  left: 0;
   top: 0;
-  width: 28px;
-  height: 2px;
-  border-radius: 0 0 2px 2px;
-  background: var(--accent);
+  width: 0;
+  height: 0;
+  opacity: 0;
+  background: var(--surface);
+  transform: translate(var(--ind-x, 0), var(--ind-y, 0));
+}
+.nav-list[data-ind] .nav-indicator {
+  opacity: 1;
+  width: var(--ind-w);
+  height: var(--ind-h);
+}
+.nav-list[data-ind="ready"] .nav-indicator {
+  transition:
+    transform 340ms var(--ease-out),
+    width 340ms var(--ease-out),
+    height 340ms var(--ease-out);
+}
+/* Phones: a short bar on the top edge of the tab, not a filled tile. */
+@media (max-width: 1023.98px) {
+  .nav-indicator {
+    height: 2px !important;
+    background: var(--accent);
+    border-radius: 0 0 2px 2px;
+    transform: translate(calc(var(--ind-x, 0px) + (var(--ind-w, 0px) - 28px) / 2), 0);
+    width: 28px !important;
+  }
+  .nav-list[data-ind] .nav-indicator {
+    width: 28px !important;
+    height: 2px !important;
+  }
 }
 .nav-link[aria-current="page"] svg {
   stroke-width: 2.25;
@@ -292,16 +325,8 @@
     height: 68px;
     border-radius: 14px;
   }
-  .nav-link[aria-current="page"]::before {
-    top: 50%;
-    left: -10px;
-    width: 3px;
-    height: 28px;
-    margin-top: -14px;
-    border-radius: 0 3px 3px 0;
-  }
-  .nav-link[aria-current="page"] {
-    background: var(--surface);
+  .nav-indicator {
+    border-radius: 14px;
   }
 }
 
@@ -494,6 +519,20 @@
     text-decoration-color: var(--accent);
     text-decoration-thickness: 2px;
     text-underline-offset: 0.16em;
+  }
+}
+
+/* Row that lifts onto a surface on hover (On this day). Bleeds 12px past its column so text stays aligned. */
+.row-card {
+  padding: 20px 12px;
+  margin-inline: -12px;
+  width: calc(100% + 24px);
+  border-radius: 14px;
+  transition: background-color 180ms ease;
+}
+@media (hover: hover) {
+  .row-card:hover {
+    background: var(--surface);
   }
 }
 
@@ -3025,6 +3064,9 @@ html:has(.topic-page) {
   border-color: var(--ink);
   color: var(--bg);
 }
+.options-indicator {
+  display: none;
+}
 .options-sections {
   display: grid;
   gap: 0;
@@ -3070,11 +3112,47 @@ html:has(.topic-page) {
     background: transparent;
     font-size: 0.9375rem;
   }
+  .options-nav {
+    position: sticky;
+  }
   .options-nav-btn[aria-current="true"] {
-    background: var(--surface);
-    border-color: var(--line);
+    background: transparent;
+    border-color: transparent;
     color: var(--ink);
-    box-shadow: inset 3px 0 0 var(--accent);
+  }
+  .options-nav-btn:hover:not([aria-current="true"]) {
+    background: var(--surface);
+  }
+  /* Shared highlight that glides between the sections (see useSlidingIndicator). */
+  .options-indicator {
+    display: block;
+    position: absolute;
+    left: 0;
+    top: 0;
+    z-index: 0;
+    width: 0;
+    height: 0;
+    opacity: 0;
+    pointer-events: none;
+    border-radius: 12px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    transform: translate(var(--ind-x, 0), var(--ind-y, 0));
+  }
+  .options-nav[data-ind] .options-indicator {
+    opacity: 1;
+    width: var(--ind-w);
+    height: var(--ind-h);
+  }
+  .options-nav[data-ind="ready"] .options-indicator {
+    transition:
+      transform 340ms var(--ease-out),
+      width 340ms var(--ease-out),
+      height 340ms var(--ease-out);
+  }
+  .options-nav-btn {
+    position: relative;
+    z-index: 1;
   }
   .options-sections > section {
     scroll-margin-top: 48px;
