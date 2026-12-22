@@ -31,3 +31,6 @@ skills-lock.json
 
 # Local wrangler dev state
 .wrangler/
+
+# Personal Claude Code settings
+.claude/settings.local.json

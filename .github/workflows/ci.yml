@@ -8,16 +8,17 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   check:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@v2
       - run: bun install --frozen-lockfile
-      - name: Typecheck
-        run: bunx tsc -b
-      - name: Lint
-        run: bunx eslint .
-      - name: Tests
-        run: bun test tests
+      - run: bun run check
+      - run: bun run build
